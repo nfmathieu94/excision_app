@@ -38,6 +38,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 6376472,
     "ref": "GCTC"
    },
@@ -48,6 +49,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 6376575,
     "ref": "G"
    },
@@ -58,6 +60,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 6376810,
     "ref": "G"
    },
@@ -70,6 +73,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 6377111,
     "ref": "CTT"
    }

@@ -120,6 +120,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24244124,
     "ref": "G"
    },
@@ -130,6 +131,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 24244665,
     "ref": "A"
    }

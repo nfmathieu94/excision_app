@@ -74,6 +74,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 7739109,
     "ref": "C"
    },
@@ -84,6 +85,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 7739110,
     "ref": "C"
    },
@@ -94,6 +96,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 7739113,
     "ref": "C"
    }
@@ -106,6 +109,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 7739109,
     "ref": "C"
    },
@@ -116,6 +120,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 7739110,
     "ref": "C"
    },
@@ -126,6 +131,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 7739113,
     "ref": "C"
    }

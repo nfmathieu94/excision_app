@@ -85,6 +85,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 30105000,
     "ref": "G"
    },
@@ -95,6 +96,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 30105002,
     "ref": "A"
    },
@@ -105,6 +107,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 30105005,
     "ref": "A"
    }
@@ -118,6 +121,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 30105000,
     "ref": "G"
    },
@@ -128,6 +132,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 30105002,
     "ref": "A"
    },
@@ -138,6 +143,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 30105005,
     "ref": "A"
    }

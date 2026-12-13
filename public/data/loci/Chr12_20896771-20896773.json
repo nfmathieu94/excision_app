@@ -47,6 +47,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 20896779,
     "ref": "C"
    },
@@ -57,6 +58,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 20896781,
     "ref": "G"
    }

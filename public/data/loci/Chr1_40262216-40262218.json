@@ -38,6 +38,7 @@
     "parents": [
      "A119"
     ],
+    "partial": true,
     "pos": 40261695,
     "ref": "CTTACATGAAGAGATAAATTAAATGTTTGA"
    },
@@ -48,6 +49,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261726,
     "ref": "T"
    },
@@ -58,6 +60,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261727,
     "ref": "A"
    },
@@ -68,6 +71,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261729,
     "ref": "AAC"
    },
@@ -79,6 +83,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261730,
     "ref": "A"
    },
@@ -90,6 +95,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261732,
     "ref": "TCAAGGA"
    },
@@ -100,6 +106,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261740,
     "ref": "TCA"
    },
@@ -110,6 +117,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261743,
     "ref": "TC"
    },
@@ -120,6 +128,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261746,
     "ref": "A"
    },
@@ -130,6 +139,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261747,
     "ref": "A"
    },
@@ -140,6 +150,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261750,
     "ref": "A"
    }

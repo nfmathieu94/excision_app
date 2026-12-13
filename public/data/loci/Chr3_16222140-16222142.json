@@ -74,6 +74,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 16222148,
     "ref": "G"
    }
@@ -86,6 +87,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 16222148,
     "ref": "G"
    }

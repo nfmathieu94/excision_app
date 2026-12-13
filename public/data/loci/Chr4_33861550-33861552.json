@@ -65,6 +65,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 33861293,
     "ref": "C"
    }
@@ -77,6 +78,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 33861293,
     "ref": "C"
    }

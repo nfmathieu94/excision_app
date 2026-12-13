@@ -102,6 +102,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 118330,
     "ref": "GTA"
    },
@@ -112,6 +113,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 118712,
     "ref": "G"
    },
@@ -123,6 +125,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 119167,
     "ref": "T"
    }

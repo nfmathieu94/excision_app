@@ -39,6 +39,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261369,
     "ref": "A"
    },
@@ -49,6 +50,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261370,
     "ref": "C"
    },
@@ -59,6 +61,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261740,
     "ref": "TCA"
    },
@@ -69,6 +72,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261743,
     "ref": "TC"
    },
@@ -79,6 +83,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261746,
     "ref": "A"
    },
@@ -89,6 +94,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261747,
     "ref": "A"
    },
@@ -99,6 +105,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 40261750,
     "ref": "A"
    },
@@ -109,6 +116,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 40262218,
     "ref": "A"
    },
@@ -119,6 +127,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 40262221,
     "ref": "C"
    }

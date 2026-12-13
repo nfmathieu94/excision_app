@@ -83,6 +83,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 29593472,
     "ref": "ATTATGGCGCTGAATGCGAC"
    }

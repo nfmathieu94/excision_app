@@ -137,6 +137,7 @@
     "parents": [
      "NB"
     ],
+    "partial": false,
     "pos": 7117857,
     "ref": "A"
    },
@@ -147,6 +148,7 @@
     "parents": [
      "NB"
     ],
+    "partial": false,
     "pos": 7117866,
     "ref": "T"
    },
@@ -157,6 +159,7 @@
     "parents": [
      "NB"
     ],
+    "partial": false,
     "pos": 7117868,
     "ref": "C"
    },
@@ -167,6 +170,7 @@
     "parents": [
      "NB"
     ],
+    "partial": false,
     "pos": 7117879,
     "ref": "G"
    },
@@ -177,6 +181,7 @@
     "parents": [
      "NB"
     ],
+    "partial": false,
     "pos": 7117883,
     "ref": "T"
    },
@@ -187,6 +192,7 @@
     "parents": [
      "NB"
     ],
+    "partial": false,
     "pos": 7117886,
     "ref": "T"
    },
@@ -197,6 +203,7 @@
     "parents": [
      "NB"
     ],
+    "partial": false,
     "pos": 7117893,
     "ref": "G"
    },
@@ -207,6 +214,7 @@
     "parents": [
      "NB"
     ],
+    "partial": false,
     "pos": 7117894,
     "ref": "G"
    }
@@ -219,6 +227,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 7117857,
     "ref": "A"
    },
@@ -229,6 +238,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 7117866,
     "ref": "T"
    },
@@ -239,6 +249,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 7117868,
     "ref": "C"
    },
@@ -249,6 +260,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 7117879,
     "ref": "G"
    },
@@ -259,6 +271,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 7117883,
     "ref": "T"
    },
@@ -269,6 +282,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 7117886,
     "ref": "T"
    },
@@ -279,6 +293,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 7117893,
     "ref": "G"
    },
@@ -289,6 +304,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 7117894,
     "ref": "G"
    }

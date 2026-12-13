@@ -29,6 +29,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 24594482,
     "ref": "G"
    },
@@ -39,6 +40,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 24594483,
     "ref": "CTGCTTAGAATT"
    },
@@ -50,6 +52,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24594688,
     "ref": "G"
    },
@@ -61,6 +64,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24594830,
     "ref": "A"
    }
@@ -73,6 +77,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 24594148,
     "ref": "GC"
    },
@@ -83,6 +88,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 24594152,
     "ref": "C"
    },
@@ -93,6 +99,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 24594482,
     "ref": "G"
    },
@@ -103,6 +110,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 24594483,
     "ref": "CTGCTTAGAATT"
    },
@@ -114,6 +122,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24594688,
     "ref": "G"
    },
@@ -125,6 +134,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24594830,
     "ref": "A"
    }

@@ -84,6 +84,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 8750487,
     "ref": "C"
    },
@@ -94,6 +95,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750745,
     "ref": "A"
    },
@@ -104,6 +106,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750746,
     "ref": "A"
    },
@@ -114,6 +117,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 8750747,
     "ref": "G"
    },
@@ -124,6 +128,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750748,
     "ref": "T"
    },
@@ -135,6 +140,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750749,
     "ref": "T"
    },
@@ -145,6 +151,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750753,
     "ref": "T"
    },
@@ -155,6 +162,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750756,
     "ref": "A"
    },
@@ -165,6 +173,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750757,
     "ref": "C"
    },
@@ -175,6 +184,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750759,
     "ref": "T"
    }
@@ -188,6 +198,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 8750487,
     "ref": "C"
    },
@@ -198,6 +209,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750745,
     "ref": "A"
    },
@@ -208,6 +220,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750746,
     "ref": "A"
    },
@@ -218,6 +231,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 8750747,
     "ref": "G"
    },
@@ -228,6 +242,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750748,
     "ref": "T"
    },
@@ -239,6 +254,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750749,
     "ref": "T"
    },
@@ -249,6 +265,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750753,
     "ref": "T"
    },
@@ -259,6 +276,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750756,
     "ref": "A"
    },
@@ -269,6 +287,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750757,
     "ref": "C"
    },
@@ -279,6 +298,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 8750759,
     "ref": "T"
    }

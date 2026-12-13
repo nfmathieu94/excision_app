@@ -29,6 +29,12 @@ ANSWER_COLS = ["call_status", "quality", "support_reads", "insertion_reads", "fo
 # Columns that describe the locus and must agree across every row sharing a locus_id.
 LOCUS_COLS = ["chrom", "site_start", "site_end", "window_start", "window_end", "window_length",
               "target_start_in_seq", "target_length", "expected_inserted_bp"]
+SITE_REQUIRED = ["entry_id", "population", "line", "parent_other", "parent_heg4", "locus_id", "donor_parents",
+                 "site_source", *LOCUS_COLS, "parent_variants_in_window", "site_feature_class", "site_genes",
+                 *ANSWER_COLS]
+FEATURE_REQUIRED = ["locus_id", "type", "gene_id", "strand", "start_in_window", "end_in_window",
+                    "genome_start", "genome_end"]
+TRACE_REQUIRED = ["trace_path", "entry_id"]
 HEADER_RE = re.compile(r"^>(\S+)\s+(\S+):(\d+)-(\d+)\s+(\S+)\s+target_in_seq=(\d+)\+(\d+)")
 VARIANT_RE = re.compile(r"^(\d+):([ACGTN]+)>([ACGTN*,]+)\[([A-Za-z0-9/]+)\]$")
 
@@ -37,14 +43,25 @@ def log(msg: str) -> None:
     print(f"[prep_data {datetime.now().isoformat(timespec='seconds')}] {msg}")
 
 
-def read_tsv(path: Path) -> list[dict[str, str]]:
-    with path.open(newline="") as fh:
-        return list(csv.DictReader(fh, delimiter="\t"))
+def read_tsv(path: Path, required: list[str]) -> list[dict[str, str]]:
+    with path.open(newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh, delimiter="\t")
+        missing = [c for c in dict.fromkeys(required) if c not in (reader.fieldnames or [])]
+        if missing:
+            raise ValueError(f"{path}: missing required column(s): {', '.join(missing)}")
+        return list(reader)
+
+
+def to_int(rec: dict, col: str, where: str) -> int:
+    try:
+        return int(rec[col])
+    except ValueError:
+        raise ValueError(f"{where}: column {col} is not an integer: {rec[col]!r}") from None
 
 
 def read_fasta(path: Path) -> dict[str, dict]:
     records, name, meta, seq = {}, None, None, []
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith(">"):
             if name:
                 records[name] = {**meta, "sequence": "".join(seq).upper()}
@@ -64,20 +81,22 @@ def read_fasta(path: Path) -> dict[str, dict]:
     return records
 
 
-def parse_variants(field: str) -> list[dict]:
+def parse_variants(field: str, window_start: int, window_end: int) -> list[dict]:
+    """Parse `pos:REF>ALT[P1/P2]` tokens; `partial` = REF span not fully inside the window."""
     out = []
     for tok in filter(None, (t.strip() for t in field.split(";"))):
         m = VARIANT_RE.match(tok)
         if not m:
             raise ValueError(f"Unparseable parental variant: {tok!r}")
-        out.append({"pos": int(m.group(1)), "ref": m.group(2), "alts": m.group(3).split(","),
-                    "parents": m.group(4).split("/")})
+        pos, ref = int(m.group(1)), m.group(2)
+        out.append({"pos": pos, "ref": ref, "alts": m.group(3).split(","), "parents": m.group(4).split("/"),
+                    "partial": not (window_start <= pos and pos + len(ref) - 1 <= window_end)})
     return out
 
 
 def geometry(site: dict, window_len: int) -> tuple[str, str | None]:
-    src, tlen = site["site_source"], int(site["target_length"])
-    inserted = int(site["expected_inserted_bp"])
+    src, tlen = site["site_source"], to_int(site, "target_length", site["entry_id"])
+    inserted = to_int(site, "expected_inserted_bp", site["entry_id"])
     if src == "reference_genome":
         if tlen == MPING_LEN and inserted == window_len:
             return "inserted_window", None
@@ -94,7 +113,7 @@ def locus_file(locus_id: str) -> str:
 
 
 def label(site: dict) -> str:
-    return f"{site['line']} | {site['chrom']}:{int(site['site_start'])} | {site['site_feature_class'] or 'unknown'}"
+    return f"{site['line']} | {site['chrom']}:{to_int(site, 'site_start', site['entry_id'])} | {site['site_feature_class'] or 'unknown'}"
 
 
 def sha256(path: Path) -> str:
@@ -102,32 +121,35 @@ def sha256(path: Path) -> str:
 
 
 def check_window(lid: str, s: dict, w: dict) -> None:
-    wlen = int(s["window_length"])
+    eid = s["entry_id"]
+    if w["assembly"] != ASSEMBLY:
+        raise ValueError(f"Window FASTA record {lid}: assembly {w['assembly']!r}, expected {ASSEMBLY}")
+    wlen = to_int(s, "window_length", eid)
     if len(w["sequence"]) != wlen or w["end"] - w["start"] + 1 != wlen:
         raise ValueError(f"Window length mismatch for {lid}: fasta {len(w['sequence'])}, table {wlen}")
-    expect = (s["chrom"], int(s["window_start"]), int(s["window_end"]),
-              int(s["target_start_in_seq"]), int(s["target_length"]))
+    expect = (s["chrom"], to_int(s, "window_start", eid), to_int(s, "window_end", eid),
+              to_int(s, "target_start_in_seq", eid), to_int(s, "target_length", eid))
     got = (w["chrom"], w["start"], w["end"], w["target_start"], w["target_length"])
-    if expect != got or w["assembly"] != ASSEMBLY:
-        raise ValueError(f"Window FASTA header disagrees with table for {lid}: fasta {got} "
-                         f"{w['assembly']}, table {expect} {ASSEMBLY}")
+    if expect != got:
+        raise ValueError(f"Window FASTA header disagrees with table for {lid}: fasta {got}, table {expect}")
 
 
 def build(args) -> tuple[dict[Path, str], dict[Path, str]]:
-    sites = read_tsv(args.sites)
+    sites = read_tsv(args.sites, SITE_REQUIRED)
     windows = read_fasta(args.windows)
-    features = read_tsv(args.features)
-    traces = read_tsv(args.traces)
-    mping = "".join(l.strip() for l in args.mping.read_text().splitlines() if not l.startswith(">")).upper()
+    features = read_tsv(args.features, FEATURE_REQUIRED)
+    traces = read_tsv(args.traces, TRACE_REQUIRED)
+    mping = "".join(l.strip() for l in args.mping.read_text(encoding="utf-8").splitlines() if not l.startswith(">")).upper()
     if len(mping) != MPING_LEN:
         raise ValueError(f"mPing length {len(mping)} != {MPING_LEN}")
 
     feats_by_locus: dict[str, list] = {}
-    for f in features:
+    for i, f in enumerate(features, start=2):
+        where = f"{args.features} line {i} ({f['locus_id']})"
         feats_by_locus.setdefault(f["locus_id"], []).append({
             "type": f["type"], "geneId": f["gene_id"], "strand": f["strand"],
-            "startInWindow": int(f["start_in_window"]), "endInWindow": int(f["end_in_window"]),
-            "genomeStart": int(f["genome_start"]), "genomeEnd": int(f["genome_end"])})
+            "startInWindow": to_int(f, "start_in_window", where), "endInWindow": to_int(f, "end_in_window", where),
+            "genomeStart": to_int(f, "genome_start", where), "genomeEnd": to_int(f, "genome_end", where)})
 
     public: dict[Path, str] = {}
     private: dict[Path, str] = {}
@@ -140,15 +162,15 @@ def build(args) -> tuple[dict[Path, str], dict[Path, str]]:
         if w is None:
             raise ValueError(f"No window sequence for locus {lid}")
         check_window(lid, s, w)
-        geo, reason = geometry(s, int(s["window_length"]))
+        geo, reason = geometry(s, len(w["sequence"]))
         if lid not in loci:
             first_row[lid] = s
             loci[lid] = {
                 "locusId": lid, "chrom": s["chrom"], "assembly": ASSEMBLY,
-                "siteStart": int(s["site_start"]), "siteEnd": int(s["site_end"]),
-                "windowStart": int(s["window_start"]), "windowEnd": int(s["window_end"]),
-                "sequence": w["sequence"], "targetStartInSeq": int(s["target_start_in_seq"]),
-                "targetLength": int(s["target_length"]),
+                "siteStart": to_int(s, "site_start", eid), "siteEnd": to_int(s, "site_end", eid),
+                "windowStart": w["start"], "windowEnd": w["end"],
+                "sequence": w["sequence"], "targetStartInSeq": w["target_start"],
+                "targetLength": w["target_length"],
                 "geometry": geo, "unsupportedReason": reason,
                 "variantsByPopulation": {},
                 "features": feats_by_locus.get(lid, [])}
@@ -166,14 +188,17 @@ def build(args) -> tuple[dict[Path, str], dict[Path, str]]:
                 raise ValueError(f"Locus {lid}, population {pop}: parent_variants_in_window differs between rows")
         else:
             raw_vars[(lid, pop)] = vfield
-            loci[lid]["variantsByPopulation"][pop] = parse_variants(vfield)
+            try:
+                loci[lid]["variantsByPopulation"][pop] = parse_variants(vfield, w["start"], w["end"])
+            except ValueError as e:
+                raise ValueError(f"Locus {lid}, population {pop}: {e}") from None
         entries.append({
             "entryId": eid, "label": label(s), "population": pop, "line": s["line"],
             "locusId": lid, "locusFile": locus_file(lid), "parentOther": s["parent_other"],
             "parentHeg4": s["parent_heg4"], "donorParents": [p for p in s["donor_parents"].split(";") if p],
             "siteSource": s["site_source"], "siteFeatureClass": s["site_feature_class"],
             "siteGenes": [g for g in s["site_genes"].split(";") if g]})
-        answers[eid] = {c: s.get(c, "") for c in ANSWER_COLS}
+        answers[eid] = {c: s[c] for c in ANSWER_COLS}
 
     entries.sort(key=lambda e: (e["population"], e["line"], e["locusId"]))
 
@@ -189,29 +214,55 @@ def build(args) -> tuple[dict[Path, str], dict[Path, str]]:
         "inputs": {p.name: sha256(p) for p in (args.sites, args.windows, args.features, args.mping)}})
     private[Path("answer_key.json")] = dump({"entries": answers, "traces": traces})
     n_unsupported = sum(1 for r in loci.values() if r["geometry"] == "unsupported")
-    log(f"{len(entries)} entries, {len(loci)} loci ({n_unsupported} unsupported), {len(traces)} trace rows")
+    n_partial = sum(v["partial"] for r in loci.values() for vs in r["variantsByPopulation"].values() for v in vs)
+    n_unused_feats = sum(len(v) for k, v in feats_by_locus.items() if k not in loci)
+    n_no_eid = sum(1 for t in traces if not t["entry_id"].strip())
+    n_bad_eid = sum(1 for t in traces if t["entry_id"].strip() and t["entry_id"] not in answers)
+    log(f"{len(entries)} entries, {len(loci)} loci ({n_unsupported} unsupported)")
+    log(f"parental variants: {n_partial} partial (REF span not fully inside window)")
+    log(f"features: {len(features)} rows, {n_unused_feats} feature rows for loci not in sites")
+    log(f"traces: {len(traces)} rows, {len(traces) - n_no_eid - n_bad_eid} linked to a site, "
+        f"{n_no_eid} without entry_id, {n_bad_eid} with entry_id not in sites")
     return public, private
 
 
+def stale_files(outputs: dict[Path, str], root: Path) -> list[Path]:
+    """*.json files under root that this run does not produce."""
+    if not root.is_dir():
+        return []
+    return sorted(p.relative_to(root) for p in root.rglob("*.json") if p.relative_to(root) not in outputs)
+
+
 def check_overwrite(outputs: dict[Path, str], root: Path, force: bool) -> None:
-    changed = [p for p, txt in outputs.items() if (root / p).exists() and (root / p).read_text() != txt]
-    if changed and not force:
-        sys.exit(f"ERROR: {len(changed)} existing output(s) in {root} differ (e.g. {changed[0]}); "
-                 f"rerun with --force to overwrite.")
+    changed = [p for p, txt in outputs.items()
+               if (root / p).exists() and (root / p).read_text(encoding="utf-8") != txt]
+    stale = stale_files(outputs, root)
+    if (changed or stale) and not force:
+        msg = [f"ERROR: existing outputs in {root} would change; rerun with --force to overwrite."]
+        if changed:
+            msg.append(f"  {len(changed)} differ (e.g. {changed[0]})")
+        if stale:
+            msg.append(f"  {len(stale)} stale file(s) not produced by this run: "
+                       f"{', '.join(map(str, stale[:5]))}{' ...' if len(stale) > 5 else ''}")
+        sys.exit("\n".join(msg))
 
 
 def write_all(outputs: dict[Path, str], root: Path) -> None:
     n_written = 0
     for p, txt in outputs.items():
         dest = root / p
-        if dest.exists() and dest.read_text() == txt:
+        if dest.exists() and dest.read_text(encoding="utf-8") == txt:
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(dest.suffix + ".tmp")
-        tmp.write_text(txt)
+        tmp.write_text(txt, encoding="utf-8")
         tmp.replace(dest)
         n_written += 1
-    log(f"{root}: {n_written} written, {len(outputs) - n_written} unchanged")
+    stale = stale_files(outputs, root)
+    for p in stale:
+        (root / p).unlink()
+        log(f"removed stale output {root / p}")
+    log(f"{root}: {n_written} written, {len(outputs) - n_written} unchanged, {len(stale)} removed")
 
 
 def main() -> None:

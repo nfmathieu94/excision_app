@@ -47,6 +47,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 20176844,
     "ref": "CA"
    },
@@ -58,6 +59,7 @@
      "NB",
      "HEG4"
     ],
+    "partial": false,
     "pos": 20177048,
     "ref": "CT"
    },
@@ -68,6 +70,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 20177650,
     "ref": "CT"
    }

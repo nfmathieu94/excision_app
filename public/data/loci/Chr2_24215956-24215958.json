@@ -29,6 +29,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 24216135,
     "ref": "CAT"
    }
@@ -41,6 +42,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 24216135,
     "ref": "CAT"
    }

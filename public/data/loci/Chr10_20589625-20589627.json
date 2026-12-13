@@ -75,6 +75,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 20589633,
     "ref": "G"
    },
@@ -85,6 +86,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 20589635,
     "ref": "G"
    }

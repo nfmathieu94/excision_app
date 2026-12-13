@@ -65,6 +65,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 30924867,
     "ref": "A"
    },
@@ -75,6 +76,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 30924868,
     "ref": "T"
    },
@@ -85,6 +87,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 30924870,
     "ref": "CGG"
    },
@@ -95,6 +98,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 30924876,
     "ref": "TCCA"
    },
@@ -105,6 +109,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 30924881,
     "ref": "TAGAGCAA"
    },
@@ -115,6 +120,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 30924892,
     "ref": "C"
    },
@@ -125,6 +131,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 30924893,
     "ref": "A"
    }

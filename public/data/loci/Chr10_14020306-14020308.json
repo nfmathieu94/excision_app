@@ -30,6 +30,7 @@
      "A123",
      "EG4"
     ],
+    "partial": false,
     "pos": 14020129,
     "ref": "G"
    },
@@ -41,6 +42,7 @@
      "A123",
      "EG4"
     ],
+    "partial": false,
     "pos": 14020149,
     "ref": "C"
    },
@@ -52,6 +54,7 @@
      "A123",
      "EG4"
     ],
+    "partial": false,
     "pos": 14020154,
     "ref": "A"
    },
@@ -63,6 +66,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 14020171,
     "ref": "CA"
    }

@@ -65,6 +65,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 23998070,
     "ref": "T"
    },
@@ -75,6 +76,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 23998072,
     "ref": "T"
    },
@@ -85,6 +87,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 23998308,
     "ref": "T"
    }

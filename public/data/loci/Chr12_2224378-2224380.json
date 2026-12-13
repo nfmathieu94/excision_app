@@ -47,6 +47,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 2224390,
     "ref": "CT"
    },
@@ -57,6 +58,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 2224395,
     "ref": "AGAAAACAAAAAGAATCT"
    },
@@ -67,6 +69,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 2224414,
     "ref": "GTC"
    },
@@ -77,6 +80,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 2224418,
     "ref": "C"
    },
@@ -87,6 +91,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 2224419,
     "ref": "T"
    },
@@ -97,6 +102,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 2224421,
     "ref": "TAA"
    },
@@ -107,6 +113,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 2224425,
     "ref": "TGCCAACTCA"
    }

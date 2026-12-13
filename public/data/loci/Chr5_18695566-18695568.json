@@ -83,6 +83,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 18695089,
     "ref": "G"
    },
@@ -93,6 +94,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 18695686,
     "ref": "TTC"
    }

@@ -103,6 +103,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 25281280,
     "ref": "C"
    },
@@ -115,6 +116,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 25281299,
     "ref": "T"
    },
@@ -127,6 +129,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 25281301,
     "ref": "G"
    },
@@ -139,6 +142,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 25281358,
     "ref": "G"
    },
@@ -151,6 +155,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 25281511,
     "ref": "TGA"
    },
@@ -166,6 +171,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 25282034,
     "ref": "ACT"
    },
@@ -177,6 +183,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 25282059,
     "ref": "C"
    }

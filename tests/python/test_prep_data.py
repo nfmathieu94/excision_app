@@ -146,12 +146,12 @@ def test_variants_parsed_per_population(inputs):
     assert "variants" not in rec
     assert rec["variantsByPopulation"] == {
         "Pop1": [
-            {"pos": 105, "ref": "C", "alts": ["T"], "parents": ["HEG4"]},
-            {"pos": 106, "ref": "CC", "alts": ["*", "C"], "parents": ["NB", "HEG4"]},
+            {"pos": 105, "ref": "C", "alts": ["T"], "parents": ["HEG4"], "partial": False},
+            {"pos": 106, "ref": "CC", "alts": ["*", "C"], "parents": ["NB", "HEG4"], "partial": False},
         ],
         "Pop2": [
-            {"pos": 105, "ref": "C", "alts": ["T"], "parents": ["HEG4", "EG4"]},
-            {"pos": 120, "ref": "G", "alts": ["A"], "parents": ["A123"]},
+            {"pos": 105, "ref": "C", "alts": ["T"], "parents": ["HEG4", "EG4"], "partial": False},
+            {"pos": 120, "ref": "G", "alts": ["A"], "parents": ["A123"], "partial": False},
         ],
     }
     ref = json.loads((out / "public" / "loci" / "Chr2_214-643.json").read_text())
@@ -190,12 +190,15 @@ def test_private_answer_key(inputs):
 def test_rerun_is_idempotent_and_refuses_silent_overwrite(inputs):
     d, out = inputs
     assert run(d, out).returncode == 0
+    good = (out / "public" / "index.json").read_text(encoding="utf-8")
     r2 = run(d, out)
-    assert r2.returncode == 0 and "unchanged" in r2.stdout
+    assert r2.returncode == 0 and "public: 0 written" in r2.stdout and "private: 0 written" in r2.stdout
     (out / "public" / "index.json").write_text("{}")
     r3 = run(d, out)
     assert r3.returncode != 0 and "--force" in r3.stderr
+    assert (out / "public" / "index.json").read_text() == "{}"
     assert run(d, out, "--force").returncode == 0
+    assert (out / "public" / "index.json").read_text(encoding="utf-8") == good
 
 
 def test_window_length_mismatch_fails(inputs):
@@ -213,3 +216,135 @@ def test_window_header_coordinate_mismatch_fails(inputs):
     (d / "windows.fa").write_text(fa)
     r = run(d, out)
     assert r.returncode != 0 and "Chr1:111-113" in r.stderr
+
+
+def test_stale_output_files_are_refused_then_removed_with_force(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    stray = out / "public" / "loci" / "Chr99_1-3.json"
+    stray.write_text("{}")
+    r = run(d, out)
+    assert r.returncode != 0 and "--force" in r.stderr and "Chr99_1-3.json" in r.stderr
+    assert stray.exists()
+    r2 = run(d, out, "--force")
+    assert r2.returncode == 0, r2.stderr
+    assert not stray.exists()
+    assert "1 removed" in r2.stdout
+
+
+def test_stale_private_file_is_refused(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    (out / "private" / "old_key.json").write_text("{}")
+    r = run(d, out)
+    assert r.returncode != 0 and "old_key.json" in r.stderr
+
+
+def replace_in(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_unparseable_fasta_header_fails(inputs):
+    d, out = inputs
+    replace_in(d / "windows.fa", ">Chr1:111-113 Chr1:101-123 MSU7 target_in_seq=11+3", ">Chr1:111-113 junk")
+    r = run(d, out)
+    assert r.returncode != 0 and "header" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_duplicate_fasta_record_fails(inputs):
+    d, out = inputs
+    with (d / "windows.fa").open("a", encoding="utf-8") as fh:
+        fh.write(">Chr1:111-113 Chr1:101-123 MSU7 target_in_seq=11+3 site_source=nonreference\n" + "A" * 23 + "\n")
+    r = run(d, out)
+    assert r.returncode != 0 and "Duplicate" in r.stderr and "Chr1:111-113" in r.stderr
+
+
+def test_non_msu7_assembly_fails(inputs):
+    d, out = inputs
+    replace_in(d / "windows.fa", "Chr1:101-123 MSU7", "Chr1:101-123 IRGSP1")
+    r = run(d, out)
+    assert r.returncode != 0 and "assembly" in r.stderr and "IRGSP1" in r.stderr
+
+
+def test_duplicate_entry_id_fails(inputs):
+    d, out = inputs
+    rows = base_rows()
+    write_sites(d, rows + [rows[0]])
+    r = run(d, out)
+    assert r.returncode != 0 and "Duplicate entry_id" in r.stderr
+
+
+def test_within_locus_geometry_disagreement_fails(inputs):
+    d, out = inputs
+    rows = base_rows()
+    rows.append(row(entry_id="Pop3|B_1|Chr1:111-113", population="Pop3", line="B_1", parent_other="A119",
+                    parent_heg4="HEG4", donor_parents="HEG4", **{**CHR1, "site_source": "reference_genome"}))
+    write_sites(d, rows)
+    r = run(d, out)
+    assert r.returncode != 0 and "geometry" in r.stderr and "Chr1:111-113" in r.stderr
+
+
+def test_unparseable_variant_fails(inputs):
+    d, out = inputs
+    replace_in(d / "sites.tsv", "105:C>T[HEG4];106", "105:C-T[HEG4];106")
+    r = run(d, out)
+    assert r.returncode != 0 and "variant" in r.stderr and "105:C-T[HEG4]" in r.stderr
+
+
+def drop_column(path, col):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    i = lines[0].split("\t").index(col)
+    path.write_text("\n".join("\t".join(c for j, c in enumerate(l.split("\t")) if j != i) for l in lines) + "\n",
+                    encoding="utf-8")
+
+
+@pytest.mark.parametrize("fname,col", [("sites.tsv", "site_genes"), ("sites.tsv", "kmer_validation"),
+                                       ("features.tsv", "strand"), ("traces.tsv", "entry_id")])
+def test_missing_input_column_fails_cleanly(inputs, fname, col):
+    d, out = inputs
+    drop_column(d / fname, col)
+    r = run(d, out)
+    assert r.returncode != 0 and "Traceback" not in r.stderr, r.stderr
+    assert fname in r.stderr and col in r.stderr and "missing" in r.stderr.lower()
+
+
+def test_non_integer_field_names_entry_and_column(inputs):
+    d, out = inputs
+    replace_in(d / "sites.tsv", "\t111\t113\t", "\tabc\t113\t")
+    r = run(d, out)
+    assert r.returncode != 0 and "Traceback" not in r.stderr, r.stderr
+    assert "site_start" in r.stderr and "Pop1|RIL1|Chr1:111-113" in r.stderr
+
+
+def test_non_integer_feature_field_fails_cleanly(inputs):
+    d, out = inputs
+    replace_in(d / "features.tsv", "\t150\t900", "\tx150\t900")
+    r = run(d, out)
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "genome_start" in r.stderr
+
+
+def test_partial_variants_flagged(inputs):
+    d, out = inputs
+    # window is 101-123: REF 99-101 starts before it; REF 123-124 runs past it; REF 121-123 is inside.
+    replace_in(d / "sites.tsv", "105:C>T[HEG4/EG4];120:G>A[A123]",
+               "99:CCC>C[A123];105:C>T[HEG4/EG4];121:GGG>G[A123];123:GA>G[A123]")
+    r = run(d, out)
+    assert r.returncode == 0, r.stderr
+    v = json.loads((out / "public" / "loci" / "Chr1_111-113.json").read_text())["variantsByPopulation"]["Pop2"]
+    assert [(x["pos"], x["partial"]) for x in v] == [(99, True), (105, False), (121, False), (123, True)]
+    assert "2 partial" in r.stdout
+
+
+def test_unused_features_and_unmatched_traces_are_logged(inputs):
+    d, out = inputs
+    with (d / "features.tsv").open("a", encoding="utf-8") as fh:
+        fh.write("Chr9:1-3\tgene\tLOC_X\t+\t1\t10\t1\t10\n")
+    with (d / "traces.tsv").open("a", encoding="utf-8") as fh:
+        fh.write("x/B.ab1\tB\tBob\t\t\tPop9|B|Chr9:1-3\n")
+        fh.write("x/C.ab1\tC\tCarl\t\t\t\n")
+    r = run(d, out)
+    assert r.returncode == 0, r.stderr
+    assert "1 feature rows for loci not in sites" in r.stdout
+    assert "1 with entry_id not in sites" in r.stdout and "1 without entry_id" in r.stdout

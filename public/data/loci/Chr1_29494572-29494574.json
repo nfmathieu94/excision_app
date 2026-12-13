@@ -38,6 +38,7 @@
     "parents": [
      "NB"
     ],
+    "partial": false,
     "pos": 29494361,
     "ref": "TA"
    }
@@ -50,6 +51,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 29494361,
     "ref": "TA"
    }

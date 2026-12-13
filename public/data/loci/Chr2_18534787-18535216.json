@@ -47,6 +47,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 18535315,
     "ref": "CT"
    }

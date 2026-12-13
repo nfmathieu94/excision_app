@@ -67,6 +67,7 @@
      "A119",
      "HEG4"
     ],
+    "partial": false,
     "pos": 15586294,
     "ref": "CT"
    },
@@ -79,6 +80,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 15586447,
     "ref": "ACCCACCATGAATCTTTT"
    }

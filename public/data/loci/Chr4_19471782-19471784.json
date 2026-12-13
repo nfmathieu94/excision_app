@@ -29,6 +29,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 19472235,
     "ref": "A"
    },
@@ -39,6 +40,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 19472243,
     "ref": "G"
    }

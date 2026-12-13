@@ -57,6 +57,7 @@
      "A123",
      "HEG4"
     ],
+    "partial": false,
     "pos": 34281413,
     "ref": "C"
    }
@@ -69,6 +70,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 34281413,
     "ref": "C"
    }

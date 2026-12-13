@@ -57,6 +57,7 @@
      "NB",
      "HEG4"
     ],
+    "partial": false,
     "pos": 28008177,
     "ref": "CA"
    },
@@ -69,6 +70,7 @@
      "NB",
      "HEG4"
     ],
+    "partial": false,
     "pos": 28008972,
     "ref": "CT"
    }

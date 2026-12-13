@@ -60,6 +60,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 31676576,
     "ref": "GTCTCTC"
    },
@@ -70,6 +71,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 31677443,
     "ref": "C"
    },
@@ -80,6 +82,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 31677468,
     "ref": "C"
    }

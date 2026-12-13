@@ -110,6 +110,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 34077814,
     "ref": "A"
    },
@@ -120,6 +121,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 34077940,
     "ref": "A"
    },
@@ -130,6 +132,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 34077948,
     "ref": "C"
    },
@@ -140,6 +143,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 34077972,
     "ref": "A"
    },
@@ -150,6 +154,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 34077996,
     "ref": "A"
    },
@@ -160,6 +165,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 34078009,
     "ref": "A"
    },
@@ -170,6 +176,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 34078046,
     "ref": "C"
    },
@@ -180,6 +187,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 34078065,
     "ref": "A"
    }

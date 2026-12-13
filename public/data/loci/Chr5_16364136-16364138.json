@@ -76,6 +76,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 16363916,
     "ref": "T"
    },
@@ -88,6 +89,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 16364236,
     "ref": "CT"
    }
@@ -102,6 +104,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 16363916,
     "ref": "T"
    },
@@ -114,6 +117,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 16364236,
     "ref": "CT"
    }

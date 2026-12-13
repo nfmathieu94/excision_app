@@ -102,6 +102,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 22059662,
     "ref": "CCT"
    }

@@ -38,6 +38,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 39147561,
     "ref": "CCT"
    }
@@ -50,6 +51,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 39147561,
     "ref": "CCT"
    }

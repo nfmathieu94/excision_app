@@ -111,6 +111,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 20587138,
     "ref": "CT"
    },
@@ -121,6 +122,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 20587265,
     "ref": "G"
    }

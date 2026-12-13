@@ -57,6 +57,7 @@
     "parents": [
      "A123"
     ],
+    "partial": false,
     "pos": 24435894,
     "ref": "CT"
    }

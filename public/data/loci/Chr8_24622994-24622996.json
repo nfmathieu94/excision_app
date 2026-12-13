@@ -75,6 +75,7 @@
     "parents": [
      "HEG4"
     ],
+    "partial": false,
     "pos": 24622550,
     "ref": "GT"
    }
@@ -90,6 +91,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24622550,
     "ref": "GT"
    }
@@ -104,6 +106,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24622550,
     "ref": "GT"
    }

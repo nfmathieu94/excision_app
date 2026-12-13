@@ -49,6 +49,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357645,
     "ref": "A"
    },
@@ -61,6 +62,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357650,
     "ref": "C"
    },
@@ -73,6 +75,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357651,
     "ref": "T"
    },
@@ -85,6 +88,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357665,
     "ref": "T"
    },
@@ -97,6 +101,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357666,
     "ref": "A"
    },
@@ -109,6 +114,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357670,
     "ref": "T"
    },
@@ -121,6 +127,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357687,
     "ref": "A"
    },
@@ -133,6 +140,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357699,
     "ref": "C"
    },
@@ -145,6 +153,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357715,
     "ref": "T"
    },
@@ -157,6 +166,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357717,
     "ref": "T"
    },
@@ -169,6 +179,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357735,
     "ref": "C"
    },
@@ -181,6 +192,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357777,
     "ref": "C"
    },
@@ -193,6 +205,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357780,
     "ref": "CCTT"
    },
@@ -204,6 +217,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357795,
     "ref": "ACAGCTTGGGTAATGCACT"
    },
@@ -214,6 +228,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 22357826,
     "ref": "GC"
    },
@@ -224,6 +239,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 22357831,
     "ref": "A"
    },
@@ -234,6 +250,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 22357833,
     "ref": "A"
    },
@@ -246,6 +263,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357889,
     "ref": "C"
    },
@@ -258,6 +276,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22357903,
     "ref": "AG"
    },
@@ -269,6 +288,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358017,
     "ref": "A"
    },
@@ -280,6 +300,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358022,
     "ref": "GCGCTCGCCTAGAGC"
    },
@@ -292,6 +313,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358061,
     "ref": "T"
    },
@@ -304,6 +326,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358066,
     "ref": "G"
    },
@@ -316,6 +339,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358093,
     "ref": "C"
    },
@@ -328,6 +352,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358096,
     "ref": "C"
    },
@@ -340,6 +365,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358097,
     "ref": "G"
    },
@@ -352,6 +378,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358104,
     "ref": "A"
    },
@@ -363,6 +390,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358115,
     "ref": "CCGTTCGATT"
    },
@@ -374,6 +402,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358128,
     "ref": "T"
    },
@@ -385,6 +414,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358131,
     "ref": "C"
    },
@@ -396,6 +426,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358150,
     "ref": "C"
    },
@@ -407,6 +438,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358154,
     "ref": "AGCG"
    },
@@ -418,6 +450,7 @@
      "A119",
      "EG4"
     ],
+    "partial": false,
     "pos": 22358159,
     "ref": "G"
    },
@@ -428,6 +461,7 @@
     "parents": [
      "A119"
     ],
+    "partial": false,
     "pos": 22358166,
     "ref": "G"
    }

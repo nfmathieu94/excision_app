@@ -50,6 +50,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 4561642,
     "ref": "CCT"
    },
@@ -60,6 +61,7 @@
     "parents": [
      "EG4"
     ],
+    "partial": false,
     "pos": 4561817,
     "ref": "TAAA"
    }

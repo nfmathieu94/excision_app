@@ -75,6 +75,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24437967,
     "ref": "G"
    },
@@ -87,6 +88,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438122,
     "ref": "TA"
    },
@@ -99,6 +101,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438233,
     "ref": "A"
    },
@@ -111,6 +114,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438274,
     "ref": "A"
    },
@@ -123,6 +127,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438283,
     "ref": "A"
    },
@@ -135,6 +140,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438319,
     "ref": "C"
    },
@@ -147,6 +153,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438335,
     "ref": "C"
    },
@@ -159,6 +166,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438374,
     "ref": "G"
    },
@@ -171,6 +179,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438382,
     "ref": "T"
    },
@@ -183,6 +192,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438387,
     "ref": "A"
    },
@@ -195,6 +205,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438444,
     "ref": "A"
    },
@@ -207,6 +218,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438476,
     "ref": "G"
    },
@@ -219,6 +231,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438499,
     "ref": "T"
    },
@@ -231,6 +244,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438590,
     "ref": "T"
    },
@@ -243,6 +257,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438717,
     "ref": "C"
    },
@@ -255,6 +270,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438780,
     "ref": "G"
    },
@@ -267,6 +283,7 @@
      "HEG4",
      "EG4"
     ],
+    "partial": false,
     "pos": 24438839,
     "ref": "T"
    }
