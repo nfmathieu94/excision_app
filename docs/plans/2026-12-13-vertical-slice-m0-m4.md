@@ -535,7 +535,7 @@ Validate YAML locally: `pixi run python -c "import yaml,sys" 2>/dev/null || pixi
 
 ```bash
 mkdir -p reference
-cp /rhome/nmath020/wessler_bigdata/rice_2/Burst_Dynamics_paper1/inputs/external/relocate2_raw_workflow/lib/mping.fa reference/mping.fa
+cp <Burst_Dynamics_paper1 repo>/inputs/external/relocate2_raw_workflow/lib/mping.fa reference/mping.fa
 sha256sum reference/mping.fa
 ```
 
