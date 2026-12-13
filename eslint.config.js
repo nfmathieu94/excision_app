@@ -20,7 +20,7 @@ export default defineConfig(
       "no-restricted-imports": ["error", {
         patterns: [
           { group: ["react", "react-dom", "react/*"], message: "src/core must not import React." },
-          { group: ["@/ui/*", "../ui/*", "@/workers/*"], message: "src/core must not import UI or worker code." },
+          { group: ["@/ui/*", "**/ui/*", "@/workers/*", "**/workers/*"], message: "src/core must not import UI or worker code." },
         ],
       }],
     },
