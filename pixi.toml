@@ -1,7 +1,6 @@
 [workspace]
-authors = ["Nathan Mathieu <nmath020@ucr.edu>"]
 channels = ["conda-forge"]
-name = "m0-scaffold"
+name = "mping-excision-explorer"
 platforms = ["linux-64", "osx-arm64", "osx-64", "win-64"]
 version = "0.1.0"
 
