@@ -1,5 +1,5 @@
 # Private / large inputs: never commit (answer key, student names, unpublished calls, genome)
-input/
+input
 
 # Git worktrees for parallel feature work
 .worktrees/
@@ -12,3 +12,11 @@ playwright-report/
 test-results/
 coverage/
 __pycache__/
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+
+# Private derived data and outputs
+private/
+results/
+logs/
