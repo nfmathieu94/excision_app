@@ -19,6 +19,7 @@ jobs:
         with:
           cache: true
           locked: true
+          pixi-version: v0.70.2
       - run: pixi run install
       - run: pixi run build
         env:
