@@ -1,0 +1,93 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { IndexSchema, LocusSchema, ManifestSchema, MpingSchema } from "@/core/schema";
+
+const DATA = "public/data";
+const FORBIDDEN =
+  /footprint_signature|footprint_status|call_status|support_reads|insertion_reads|kmer_validation|analysis_flag|dropdown_label|"student"|sheet_notes|"quality"|excised_clean|excised_mixed|\b\d+_(D|I|X)_[0-9ACGTN]/;
+
+function readJson(path: string): unknown {
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+function walkJson(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir).sort()) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...walkJson(p));
+    else if (name.endsWith(".json")) out.push(p);
+  }
+  return out;
+}
+
+const index = IndexSchema.parse(readJson(join(DATA, "index.json")));
+const lociDir = join(DATA, "loci");
+const locusFiles = readdirSync(lociDir)
+  .filter((f) => f.endsWith(".json"))
+  .sort();
+
+describe("public data schema", () => {
+  it("index.json matches schema", () => {
+    expect(index.entries.length).toBeGreaterThan(0);
+  });
+
+  it("every locus file matches schema", () => {
+    expect(locusFiles.length).toBeGreaterThan(0);
+    const failures: string[] = [];
+    for (const f of locusFiles) {
+      const r = LocusSchema.safeParse(readJson(join(lociDir, f)));
+      if (!r.success) failures.push(`${f}: ${r.error.message.slice(0, 300)}`);
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("mping.json is a 430 bp element", () => {
+    const m = MpingSchema.parse(readJson(join(DATA, "mping.json")));
+    expect(m.sequence).toHaveLength(430);
+  });
+
+  it("manifest.json matches schema", () => {
+    expect(() => ManifestSchema.parse(readJson(join(DATA, "manifest.json")))).not.toThrow();
+  });
+
+  it("every index entry points at an existing locus file with matching locusId", () => {
+    const cache = new Map<string, ReturnType<typeof LocusSchema.parse>>();
+    for (const e of index.entries) {
+      const p = join(lociDir, e.locusFile);
+      expect(existsSync(p), `missing ${p}`).toBe(true);
+      let locus = cache.get(e.locusFile);
+      if (!locus) {
+        locus = LocusSchema.parse(readJson(p));
+        cache.set(e.locusFile, locus);
+      }
+      expect(locus.locusId).toBe(e.locusId);
+      // Lookup must work (population may legitimately have no variants).
+      const variants = locus.variantsByPopulation[e.population] ?? [];
+      expect(Array.isArray(variants)).toBe(true);
+    }
+  });
+});
+
+describe("answer-leak guard", () => {
+  it("no public JSON file contains answer-key content", () => {
+    const files = walkJson(DATA);
+    expect(files.length).toBeGreaterThan(700);
+    const leaks = files.filter((f) => FORBIDDEN.test(readFileSync(f, "utf8")));
+    expect(leaks).toEqual([]);
+  });
+
+  it("guard rejects a locus carrying an answer-key field", () => {
+    const base = readJson(join(lociDir, locusFiles[0] as string)) as Record<string, unknown>;
+    expect(LocusSchema.safeParse(base).success).toBe(true);
+    const leaky = { ...base, call_status: "excised_clean" };
+    expect(LocusSchema.safeParse(leaky).success).toBe(false);
+    expect(FORBIDDEN.test(JSON.stringify(leaky))).toBe(true);
+  });
+
+  it("schema rejects inconsistent sequence length", () => {
+    const base = readJson(join(lociDir, locusFiles[0] as string)) as Record<string, unknown>;
+    const bad = { ...base, sequence: `${String(base.sequence)}A` };
+    expect(LocusSchema.safeParse(bad).success).toBe(false);
+  });
+});
