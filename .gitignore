@@ -1,0 +1,14 @@
+# Private / large inputs: never commit (answer key, student names, unpublished calls, genome)
+input/
+
+# Git worktrees for parallel feature work
+.worktrees/
+
+# Tooling
+node_modules/
+dist/
+.pixi/
+playwright-report/
+test-results/
+coverage/
+__pycache__/
