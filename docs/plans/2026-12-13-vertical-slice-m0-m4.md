@@ -61,6 +61,18 @@ questions, report, first deploy) get their own plan after this slice lands.
 
 ---
 
+## Amendments after Milestone 0 (2026-12-13)
+
+These override the task text below where they conflict:
+- Locus JSON has **`variantsByPopulation: Record<population, Variant[]>`**, not `variants`, and **no `siteSource`**
+  (it is per index entry). Variants carry **`partial: boolean`**. Locus files also have `siteStart`/`siteEnd`.
+  The real schema is `src/core/schema.ts` (Task 8 as implemented).
+- Task 13: signature becomes `buildExpectedAlleles(locus, population, parent, mping)`; variants are
+  `locus.variantsByPopulation[population] ?? []`; `partial` variants are always masked, never applied.
+- Feature strand may be `+`, `-` or `.` (intergenic).
+
+---
+
 # Milestone 0 — Scaffolding, tooling, CI, data prep
 
 ### Task 1: pixi environment and repo hygiene
