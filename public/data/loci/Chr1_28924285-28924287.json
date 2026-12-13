@@ -1,0 +1,83 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr1",
+ "features": [
+  {
+   "endInWindow": 301,
+   "geneId": "LOC_Os01g50370",
+   "genomeEnd": 28924085,
+   "genomeStart": 28923086,
+   "startInWindow": 1,
+   "strand": "+",
+   "type": "1kb_downstream"
+  },
+  {
+   "endInWindow": 636,
+   "geneId": "LOC_Os01g50380",
+   "genomeEnd": 28924420,
+   "genomeStart": 28923421,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "1kb_downstream"
+  },
+  {
+   "endInWindow": 636,
+   "geneId": "LOC_Os01g50370",
+   "genomeEnd": 28924420,
+   "genomeStart": 28924086,
+   "startInWindow": 302,
+   "strand": "+",
+   "type": "2kb_downstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os01g50380",
+   "genomeEnd": 28924855,
+   "genomeStart": 28924421,
+   "startInWindow": 637,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os01g50380",
+   "genomeEnd": 28924855,
+   "genomeStart": 28924421,
+   "startInWindow": 637,
+   "strand": "-",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os01g50380",
+   "genomeEnd": 28924855,
+   "genomeStart": 28924421,
+   "startInWindow": 637,
+   "strand": "-",
+   "type": "gene"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os01g50380",
+   "genomeEnd": 28924855,
+   "genomeStart": 28924421,
+   "startInWindow": 637,
+   "strand": "-",
+   "type": "mRNA"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr1:28924285-28924287",
+ "sequence": "CCCGCGCGCCGGCGGGTGCGGCTGGCTGGCTGGCTGCCGGCCTTGCCGCCCCGGCGATTATCCGGCCGTCACGTACCGTTTGCTCGCGACGCGTGTCGAGGCGGGAGGGTGGGCGCGCGCGGGCGCGGAGGCGTGCGTGACTGCATGGCCGGTGAGCACGCATCTATCGTGCCGTGTACCAGGTGTAGCGTGTAAAAATTTTGCGCGTGGTGGGGGCACGAAGGCCGCGTATCGGATTGGGCCACAGGGGATGAGGAGGAAGACGCGAGAGCTCTGGATGGAGTCCACGGGGGAAAGGGCATTTGGGGCGTACGGTACGGTTGCCAACTCGTGCCGCGGAAGAGTCCACGGCTTTCGGTTCGCCTCTCCCGGGTGGCCGACTTCTTGCCACTTTGTGCCTTCTGTTGCTTTCGAGTCAGCTCGGTTTGGGAGAGCGTACACTTGAGAGATACTGGTTCTAGATACGTCCAGAAGATTTAGTTTGGTCACCTTATGGATTATAATGGCTTCTTGATTCTAGAGAGATTCAGAACATTGAGGCTATTCGACTCATTGATTGCGAAATGGAGAGTTTGGTGAAGTCAGCGCGCGGTTTGGGTTGTGCGAGGGCACAACTAGATACTGTTTGATCGGTCATTAGGTGGCCCTGTTATCACGTGGACATGTAATCTCTGCATCTAGAGGATGTCTGGAAGTGTGCAAGAACTCCAAGTCTCTTATGGTCAGCTCAATGTCAAAGCCTGCATTGCTGGCACCAAAATGAGCTATACCGGGTAGCACGACCGGTGATTTGGACGAACTGGCTCCAGACGTAAGTGTGCATGCAGTGCTGTCCACCGAATTACCACTTGGCTTGGTGATCAAGCCCAGGCTGCACACTACTACTTTGTACCAATCCGTATCGATCAGAGGTGTTCTCGTAGGGATCCAGATCCTCTGCATTGGAGAAGCTAATGCAGAGGGTGGAATTAGCTCCAATCCTATCCGTCCATCATCATCCAAC",
+ "siteEnd": 28924287,
+ "siteStart": 28924285,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop2": [],
+  "Pop3": []
+ },
+ "windowEnd": 28924787,
+ "windowStart": 28923785
+}

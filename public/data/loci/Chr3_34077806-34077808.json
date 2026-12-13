@@ -1,0 +1,190 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr3",
+ "features": [
+  {
+   "endInWindow": 346,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34077651,
+   "genomeStart": 34077262,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 346,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34077651,
+   "genomeStart": 34077262,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34079199,
+   "genomeStart": 34077262,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "gene"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34079199,
+   "genomeStart": 34077262,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "mRNA"
+  },
+  {
+   "endInWindow": 504,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34077809,
+   "genomeStart": 34077652,
+   "startInWindow": 347,
+   "strand": "-",
+   "type": "intron"
+  },
+  {
+   "endInWindow": 615,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34077920,
+   "genomeStart": 34077810,
+   "startInWindow": 505,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 615,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34077920,
+   "genomeStart": 34077810,
+   "startInWindow": 505,
+   "strand": "-",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 965,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34078270,
+   "genomeStart": 34077921,
+   "startInWindow": 616,
+   "strand": "-",
+   "type": "intron"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34078318,
+   "genomeStart": 34078271,
+   "startInWindow": 966,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os03g59860",
+   "genomeEnd": 34078318,
+   "genomeStart": 34078271,
+   "startInWindow": 966,
+   "strand": "-",
+   "type": "exon"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr3:34077806-34077808",
+ "sequence": "CGGCCTCCCGTCGTCCGAGCCCGGCCGATCGAACGAGCGTGGCGGGAGCATGCACCGGGAGATGGGGGAAGACGAGAAGGGGATGAACAAGCACGGCGTCCCGCCGCCGGGCGGCCACTTCGTGCCCGAGGACCATGAGCTCCTTCTTCAGATTCTCCAAAGCAACCGCTATCTCAGATACGCTATCATCAAAGCTACTTGTCGATGTATTAGTATTAGTATTACCATCTTGCTTGTTTTTGCCTCCAGACTGTGTGTATGGATCATTTGCATCGACTTCCGCGGCACTTGAGTCATCAATCTTGAGTTCGTTCTCGAGAAACTCAACGAATTCCTCACCAATGGCCTCATTGACCAGAATGTAATATGATTAATGGGAGATTACCACCAACGATCATAGGCATGATTATAAATTGCAGCATTTATGTACTATTGATTAGTGTTCACTCCCAACAGTAGATGTTTACAATAATACAGTGGAACAAAGAAAAGTAAAGAACTTACTGCCAACTCTTCCCACAAGCTTTTAGGTTTCTGTTCTGAATTCAGACCGGCTTCCCAGTTCTGAAATTCAGCTTGAAGGTCTCTAAGGCTGTCCCCAACCCTCCATATCATCTAGTTTCCATTGCATTAAATACATTGCCACATAAGCAAAAATCCTATGTGACAAGAGAGTTAATGAGGAGAGAGATAAAAAGATGAAAAAACCATTTCTCATGCAAGAAACCATCTCTACACAACTACCAAGAATAAAAACAAAAGGATAGGTGAATAAAAGGAGAGAGAAGAAAGATGATTGGATGAGAATTTAATTTGAAGACACCATCCATTGTATACATAGTATCTATATGATATGGTAAGTATGTAAGGGAGCGTATCCTATGCATACAGGCCCTCGCGTGTACACACCGTGTATACCAACTAAAAATTATCACAAAAAATTCTAGGAAAATTTATACATGTACTTTCAATAGTATTACATCTACGTGCAAAGTCGCATCTT",
+ "siteEnd": 34077808,
+ "siteStart": 34077806,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop2": [
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "EG4"
+    ],
+    "pos": 34077814,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 34077940,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 34077948,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 34077972,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 34077996,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 34078009,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 34078046,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 34078065,
+    "ref": "A"
+   }
+  ]
+ },
+ "windowEnd": 34078308,
+ "windowStart": 34077306
+}

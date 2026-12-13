@@ -1,0 +1,182 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr11",
+ "features": [
+  {
+   "endInWindow": 695,
+   "geneId": "LOC_Os11g13650",
+   "genomeEnd": 7473444,
+   "genomeStart": 7472445,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "1kb_downstream"
+  },
+  {
+   "endInWindow": 133,
+   "geneId": "LOC_Os11g13640",
+   "genomeEnd": 7472882,
+   "genomeStart": 7471883,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "2kb_upstream"
+  },
+  {
+   "endInWindow": 695,
+   "geneId": "LOC_Os11g13640",
+   "genomeEnd": 7473444,
+   "genomeStart": 7472883,
+   "startInWindow": 134,
+   "strand": "-",
+   "type": "3kb_upstream"
+  },
+  {
+   "endInWindow": 752,
+   "geneId": "LOC_Os11g13650",
+   "genomeEnd": 7473501,
+   "genomeStart": 7473445,
+   "startInWindow": 696,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 752,
+   "geneId": "LOC_Os11g13650",
+   "genomeEnd": 7473501,
+   "genomeStart": 7473445,
+   "startInWindow": 696,
+   "strand": "-",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os11g13650",
+   "genomeEnd": 7474197,
+   "genomeStart": 7473445,
+   "startInWindow": 696,
+   "strand": "-",
+   "type": "gene"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os11g13650",
+   "genomeEnd": 7474197,
+   "genomeStart": 7473445,
+   "startInWindow": 696,
+   "strand": "-",
+   "type": "mRNA"
+  },
+  {
+   "endInWindow": 818,
+   "geneId": "LOC_Os11g13650",
+   "genomeEnd": 7473567,
+   "genomeStart": 7473502,
+   "startInWindow": 753,
+   "strand": "-",
+   "type": "intron"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os11g13650",
+   "genomeEnd": 7474197,
+   "genomeStart": 7473568,
+   "startInWindow": 819,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os11g13650",
+   "genomeEnd": 7474197,
+   "genomeStart": 7473568,
+   "startInWindow": 819,
+   "strand": "-",
+   "type": "exon"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr11:7473250-7473252",
+ "sequence": "ACGGATGGAGTAATTTATTTTTTTAGGCTGACATGTGAACGAACAAATGATAATAGGCTACTAATTATATTACCGTGCAAAACTTTTATCTATCTTCTCTTCCCTCCTCTAGTTGACATTGTGCCGACTGTCACCGGCTAATTACTACGTACGGGATGTTTCGTTGCGCTAGTTCGCTACGAGGATAACAACATAGGACGAGTAGTTCAAAAAATCGGCTAACTTTTCTGTAAACAAAGAAGGAAGTCGTCAAAACCTATACGCACTAAATGCTCTACTTGATAGGAATTTTATCTACAGAAGAAAACGGGGAGAACGTTAAACTTTAATTACGTAGGGTTTCCCTATTGGCCTTATCCTTGCGTACATTGATTGCAGCAAATGCATCTACTACTGAATAACCGAAACCACGACCATGATTAATGCTAGCGAAAGCCGCTCTGTCTTTGATCGAAGGTGCCCACACTCATCTTGTTCGTTGTCCTCGAGTATTATTCTTCTAAGAGCAAGTTAGTACAGTCCACTACTAACTCCAATTCATCTATAGCTAATCTAATAGTCAATTCATACAATAGTTGATTACTATACTATTAAGAAAAAAGTATGAATTACCCCCTAAACAATTGCGGTCGACCGAATTACCTCCCGTAAACTCAAATACCAGACATTTTACACCCTAAACTATTTATACCGGACTAATGACCAACACCGTTCTGAGCGGTTTTGATTTGAGCTAGTACACGTGGCGCCACCTGTCAGCAAAAATAAAAAAGTTAAATAACCCCTAGGCCCACCTGTCATCCCTCTCTTCGCCCAACCTCTCTCCCAGCCCCCCGCTCTCTTTCTATCGCCGGCGAGGAGATGGGCTTAGGCTTGATGCGGTTGAGATGGATGTAGAGGCAGCCGAGGCACTGGACGAGGCGGTCGGCGCTCTGGACGAGGAAGCGCACGACGTAGGCGTCGGTGAGGAGTTGGAGCGGCGGGGCGACGTAGGCGGCGCGGA",
+ "siteEnd": 7473252,
+ "siteStart": 7473250,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop1": [
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "HEG4"
+    ],
+    "pos": 7473266,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "HEG4"
+    ],
+    "pos": 7473282,
+    "ref": "C"
+   }
+  ],
+  "Pop2": [
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A123",
+     "HEG4",
+     "EG4"
+    ],
+    "pos": 7473266,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A123",
+     "HEG4",
+     "EG4"
+    ],
+    "pos": 7473282,
+    "ref": "C"
+   }
+  ],
+  "Pop3": [
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "pos": 7473266,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "pos": 7473282,
+    "ref": "C"
+   }
+  ]
+ },
+ "windowEnd": 7473752,
+ "windowStart": 7472750
+}

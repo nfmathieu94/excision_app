@@ -1,0 +1,154 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr5",
+ "features": [
+  {
+   "endInWindow": 61,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21054541,
+   "genomeStart": 21053510,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 61,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21054541,
+   "genomeStart": 21053510,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 222,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21054702,
+   "genomeStart": 21053510,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 222,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21054702,
+   "genomeStart": 21053510,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 222,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21054702,
+   "genomeStart": 21049784,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "gene"
+  },
+  {
+   "endInWindow": 222,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21054702,
+   "genomeStart": 21049784,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "mRNA"
+  },
+  {
+   "endInWindow": 222,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21054702,
+   "genomeStart": 21050901,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "mRNA"
+  },
+  {
+   "endInWindow": 222,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21054702,
+   "genomeStart": 21054542,
+   "startInWindow": 62,
+   "strand": "-",
+   "type": "five_prime_UTR"
+  },
+  {
+   "endInWindow": 222,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21054702,
+   "genomeStart": 21054542,
+   "startInWindow": 62,
+   "strand": "-",
+   "type": "five_prime_UTR"
+  },
+  {
+   "endInWindow": 766,
+   "geneId": "LOC_Os05g35440",
+   "genomeEnd": 21055246,
+   "genomeStart": 21054703,
+   "startInWindow": 223,
+   "strand": "-",
+   "type": "1kb_upstream"
+  },
+  {
+   "endInWindow": 766,
+   "geneId": "LOC_Os05g35444",
+   "genomeEnd": 21055246,
+   "genomeStart": 21054703,
+   "startInWindow": 223,
+   "strand": "+",
+   "type": "1kb_upstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os05g35444",
+   "genomeEnd": 21056954,
+   "genomeStart": 21055247,
+   "startInWindow": 767,
+   "strand": "+",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os05g35444",
+   "genomeEnd": 21056157,
+   "genomeStart": 21055247,
+   "startInWindow": 767,
+   "strand": "+",
+   "type": "five_prime_UTR"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os05g35444",
+   "genomeEnd": 21056954,
+   "genomeStart": 21055247,
+   "startInWindow": 767,
+   "strand": "+",
+   "type": "gene"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os05g35444",
+   "genomeEnd": 21056954,
+   "genomeStart": 21055247,
+   "startInWindow": 767,
+   "strand": "+",
+   "type": "mRNA"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr5:21054981-21054983",
+ "sequence": "GCCGATGGTCCATCCCTTCGCCCGCGGCGCGGCGCCGCCCCCCCGTCGCGCGATCGAGCATCAGCAGCAACAGCGGCGGGGTCGCGGCATTCGATTCGGACGACGACGTCGCGTGATTTCGTGGGCTCGGTTCGCGTCGCGACTCGCGATGCGATGCGCGATTTTGGAGTTGGGTGGCCTGGGCCAAATTGCGGCGTATTGGTGGGTGGCTACGGCGGGGTGATGACTTCAGTGATGAGGTGGCGAGGGGGGTTTTGGTCTTGGCGGCGACGGGGTCCCGGTCCGTTGCGGGGATCGTATGCGGGCGGCGGCGGTGTGGGCGTGGACTGACTGGAGTGGGGAAGGAAGGGGAAAAGTTCGATTTGACGAGGATGGCGATGGATTCGTGATCAGATCGAGCGTAGCCTGTCTCTTGGATATGGCCGAGAGGCATTGTCCTTTTGTGTGGAATATGCTAAAGAGCATGTCAACCTCTGTTCCAGCTACGATCGAGCGTTTTATAATAGACTTCTCCGAGCTCAAGTGCTCAACATCTCGTGGTAGAGGAATTCTATTTAACACAGTTTTAGACTTACCATAAACACATGCGTATAGCTTACCATCATAAGCGTATTTGAAGAATAAACCAGCATATTTTAAAATTGACAAAAACAATATAATTGTCTTTCTATCAACGAATAGATCACCTGTATGAGAGGAAAAAATGCTTAGTCTCGTGAGCTCAGGTCAAGCTTAGCTCAGGCTCGTGAACCCGAACTAGCTAGCTAGCAAGAACTTGATGTCTCATTTTACTCGGTCAAACTGGGCTAGGCACTAACAAAATAGGGCGTACTAAGCCATTAAAGCGACGCCCGGTTGCTCTGCCTCGGGGGCGACGCGGGCGGCGAAACAAGCCGCGCCGCCCCCGTCCCTCTCCTCCCCTCCCACGCCGAGCCGCCGCCGGCAAAGCCGGGCGGCTGCAAGGACAGCGGCGGCGGGGCTCTCTCTCTCTCTCTCCACCGCT",
+ "siteEnd": 21054983,
+ "siteStart": 21054981,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop3": []
+ },
+ "windowEnd": 21055483,
+ "windowStart": 21054481
+}

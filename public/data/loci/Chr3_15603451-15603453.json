@@ -1,0 +1,184 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr3",
+ "features": [
+  {
+   "endInWindow": 879,
+   "geneId": "LOC_Os03g27230",
+   "genomeEnd": 15603829,
+   "genomeStart": 15602830,
+   "startInWindow": 1,
+   "strand": "+",
+   "type": "1kb_upstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os03g27230",
+   "genomeEnd": 15604526,
+   "genomeStart": 15603830,
+   "startInWindow": 880,
+   "strand": "+",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 991,
+   "geneId": "LOC_Os03g27230",
+   "genomeEnd": 15603941,
+   "genomeStart": 15603830,
+   "startInWindow": 880,
+   "strand": "+",
+   "type": "five_prime_UTR"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os03g27230",
+   "genomeEnd": 15608753,
+   "genomeStart": 15603830,
+   "startInWindow": 880,
+   "strand": "+",
+   "type": "gene"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os03g27230",
+   "genomeEnd": 15608753,
+   "genomeStart": 15603830,
+   "startInWindow": 880,
+   "strand": "+",
+   "type": "mRNA"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os03g27230",
+   "genomeEnd": 15604526,
+   "genomeStart": 15603942,
+   "startInWindow": 992,
+   "strand": "+",
+   "type": "CDS"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr3:15603451-15603453",
+ "sequence": "TTAAGACGTAATGTGTGTATGACAAGTGGGACCAGATATTAATAGTATAGTAAGCAACTATTGTATGAATTGGCTATTGCATTGGCTATAGATGATTTGGAGCTAGTAGTGGACTATACTATTAAACTTGCTCTTAGGAACCTATTTTCCATGCGCACACATCTCAAAATGTTAAACGGATTGTCTTTTGAAAAAAAATCAATAGGAAAGTTGTTTTAAAAATCTTATTAATTATTTTTTAAAAAGTAGCTAACACTTAATTAATTACTGTTAATAAATTGTTTTGTTACGTGCGTGATAGATTATTTCTCAACTCATTAATAACAACACAGCCTTAATTAAGGTATGAACATAACTGATGCTTCCTACCCTGTTTAACTCACGAGACCATGAACCAACACGTGTCGTCTGTTGCCACGTTAACATCGCCGCAATATCCATTTTTCCCATCACCTATAGCCCCTACCACACTTCCTCTCTGCTCCAGCAGTTAGCAGCACTAATAAGCCCACTAACCTCCCTCTCTAATCGCCATCACCAACAACTCCAAACTCCACACGTCTCCATCTCCATCGAGCCCAGCTCCACGAGCCGAGCTGAGCCGGCACAGCGCGAGCCACCTACCCGCGCCGCGACCGCGACCCGCGAGGCCGCCACGACCCGGTCCCACCGGTCATCCTCCCTCCCCCCACCTAACCTCACGGGGGCCGCCTCCATGTGGCGAAACGCGAGCGCAACTAGCAAATTACTACAACGCGAGCTGAGATGAAATCCCCAAACTACCCCTTCTCCTCCCCCCTCTCCCCGTTCAACAACCGCTCACCAACCCCGGCTGCCTCACCGGCTCCGGCCACCTATAAATACCCCTCCCCCCTCCTCCACCTTCCTCCTCAGGAGACACCACCCGCCGCCGCCGCCTCCTCCATTACCGAGAAGAAGAGAAACCTCTCTTCTACTGTTGGATCCAACTACTACCTACCCGCACGCCGCAATGTCGCTCGCC",
+ "siteEnd": 15603453,
+ "siteStart": 15603451,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop3": [
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15602951,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15602952,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15602974,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15602975,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15602985,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15603041,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15603063,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15603088,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "ATT"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15603089,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15603092,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 15603095,
+    "ref": "T"
+   }
+  ]
+ },
+ "windowEnd": 15603953,
+ "windowStart": 15602951
+}

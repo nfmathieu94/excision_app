@@ -1,0 +1,10 @@
+{
+ "assembly": "MSU7",
+ "dataVersion": "v1",
+ "inputs": {
+  "excision_app_sites_v1.tsv": "1eb6a5dd6c262bdba5fab3a7c491de4727a28ebc32bad977a7e6b8f1f5c11643",
+  "excision_app_window_features_v1.tsv": "934514f70ecd2f6e64a06901463bdb85c8a5d41ee7e16503dfc5e93857d33a85",
+  "excision_app_windows_v1.fa": "fdc8a97388f4533dc79b05142ae2b0da5c08af46c92df47fd8923d7f2bbc260e",
+  "mping.fa": "e1a6d06c6fe42fb2d1c5fe18d5c0b9f47a5ddeeb713b0d5a24430a4655e46cb6"
+ }
+}

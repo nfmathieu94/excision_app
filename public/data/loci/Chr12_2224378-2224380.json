@@ -1,0 +1,117 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr12",
+ "features": [
+  {
+   "endInWindow": 500,
+   "geneId": "LOC_Os12g05060",
+   "genomeEnd": 2224377,
+   "genomeStart": 2223378,
+   "startInWindow": 1,
+   "strand": "+",
+   "type": "4kb_upstream"
+  },
+  {
+   "endInWindow": 614,
+   "geneId": "LOC_Os12g05050",
+   "genomeEnd": 2224491,
+   "genomeStart": 2223492,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "5kb_upstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os12g05060",
+   "genomeEnd": 2225377,
+   "genomeStart": 2224378,
+   "startInWindow": 501,
+   "strand": "+",
+   "type": "3kb_upstream"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr12:2224378-2224380",
+ "sequence": "CTGCAGAGAGAATCTAACCATGTGATTCAGTGCGAAGGGGATTTTTCTTTAGCTGATCCAAATGCATTGAAATGTTCTGCAAATTGCTCAAATGCATGGGGACTTGTCACCTTTAGTTAAAATTCGATTAAGTGGGCTGGACTTTGCATCTCTAACGCTGTCAGCAATAGTTTGCATATCTATTCTTCTATTCGATTAAGTAGCGTATTTTGATCAGACCATGGGTTTATCACATCCTTTTCAGAATGAAATTTTCAGCAAAATATCTTATGCCAGTACTAGTAACTTGTGAATTGGACACAGCACTATTGTTTTCACCCTTTCCTTATCATGAGAAAGACATGCACTGTAATTATCTTACAATACTTTATCTGTTTATCTGAGTTGAAATCATGCAAGCAAAGTTGGCAAGAAGCACACCTAGAGTTATATATTACTCCATTCATTTCAGTTGCTATCGCCTAGAAGGCGATTGCTAGAATCAAGTGAAGCACAACTAATTAGAAAACAGTCTACAAGAAAACAAAAAGAATCTTGTCGCTGTAATTGCCAACTCACACGTACCCAATGAGTGTCATGCACTTGTCAACATGTTACTCCTATTTATTCAAGTGATTTTACTGCCCTTAAGAAGTTACCACATTTGTAATGTATTTTTTTCTCATAAAATTTCTCATGTAAATTTTGGTATCTCTTACTAACTAGGTATAAGAAGGTACTGAATTTTACAATAAAATTTTTGGTACTTTGGTACCTCTCCAGAACCATAAAATTTCTCTATTTATTTATCAAATTATTTAACGTCGCATATTTTCTACTACCTCTGTTTCTATTATAAGTCATTGTAATTTTTTTTCTAAGTTAAACTTTTTTTAGCTTTGACCAAATTTATATTAAAAATATAGTAATATTTTTAACATAAAACAAAGAAACTATCAAAATATATTCAATGCTAGATTTACTAAAACTAATTTAGTGATATGAAAGTTGCTATATTTTTTTT",
+ "siteEnd": 2224380,
+ "siteStart": 2224378,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop2": [
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 2224390,
+    "ref": "CT"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 2224395,
+    "ref": "AGAAAACAAAAAGAATCT"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 2224414,
+    "ref": "GTC"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 2224418,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 2224419,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 2224421,
+    "ref": "TAA"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "pos": 2224425,
+    "ref": "TGCCAACTCA"
+   }
+  ]
+ },
+ "windowEnd": 2224880,
+ "windowStart": 2223878
+}

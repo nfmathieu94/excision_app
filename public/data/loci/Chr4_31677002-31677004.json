@@ -1,0 +1,90 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr4",
+ "features": [
+  {
+   "endInWindow": 97,
+   "geneId": "LOC_Os04g53190",
+   "genomeEnd": 31676598,
+   "genomeStart": 31675599,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "2kb_upstream"
+  },
+  {
+   "endInWindow": 405,
+   "geneId": "LOC_Os04g53200",
+   "genomeEnd": 31676906,
+   "genomeStart": 31675907,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "3kb_downstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os04g53190",
+   "genomeEnd": 31677598,
+   "genomeStart": 31676599,
+   "startInWindow": 98,
+   "strand": "-",
+   "type": "3kb_upstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os04g53200",
+   "genomeEnd": 31677906,
+   "genomeStart": 31676907,
+   "startInWindow": 406,
+   "strand": "-",
+   "type": "2kb_downstream"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr4:31677002-31677004",
+ "sequence": "CAAACGATCGCGTCGCTGCATCTGCTCTCTATCTGTACACGGAGATAAGACACGAGGGAATTATGCACAAAAAAGTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCATTTTCGGAGGACGACGTTAATCTCGTTAATTAATTCAGAACACGTAATATTCAGAATATCACCAGTTGATATTATCACATAATTTAGACTTTTAACAGAGACGTGATCTACAGTGCATTATTCAGAGGATGCGGCAAATATAGAGATGATCATTATATCGTTGAAACGGATGAGCGCGCGTAGTTAATCTGTCAATTATTCGCCGTCATTTTCCCGAGGGAATATCGTGTTCCCGTGGCCATTTCGTCTTGTTCCGAGGACTAAGGACAAAGCTTCACGCAGTACGTGTTGGCGCTTTTCTGGCCAGCTGGACGATCATGCCATCAACACAGACACTGAAAGAACGATTACTACCTTGCTAGTGACATGCATGGCACGCCACCTTAATTATATTTCTTTCCATGGAGCTCGGACCAACTGCTTGATGAAACCAAACACGAGAGCTAATATGAGTTTCTTATCATTGCTAGAAGTCGAAATCAAATCACGAGGTCCCCAAACAGTAGGCCATTAATCTTAGCTAGTACTAGTAGCTACTCCCTCCGTCCCATAATATTACAACCTCGAATTGGATGTGATGTTTTATAGTACAATGAATCTGGACATTTATCTGTCTAGATTCGTTGTACGATGAAATGTCCCATCCAGTTCAAGGTTTTAATATTATGGGACGGAGAGAGTAGTTGGCACTTTAGATGATTAATAATAATAATAAGTTCAGCTCTGAATGATTTATCACGTAAATGGGAGGATAAGAATCGAGGCTAGCTATACACGATGCTTAATTTCGTCGTTGTAAGTTGTAAGCGAGAAAGTGACAGCTTCCTCAGAAGCAGGAGGCCCTCCATGGCTGGAGCGAACTGCCAGTGCCACCTGCTCATTTCGAC",
+ "siteEnd": 31677004,
+ "siteStart": 31677002,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop2": [
+   {
+    "alts": [
+     "GTC",
+     "GTCTC",
+     "G"
+    ],
+    "parents": [
+     "A123",
+     "HEG4",
+     "EG4"
+    ],
+    "pos": 31676576,
+    "ref": "GTCTCTC"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "EG4"
+    ],
+    "pos": 31677443,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "EG4"
+    ],
+    "pos": 31677468,
+    "ref": "C"
+   }
+  ]
+ },
+ "windowEnd": 31677504,
+ "windowStart": 31676502
+}

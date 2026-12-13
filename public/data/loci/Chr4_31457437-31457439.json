@@ -1,0 +1,98 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr4",
+ "features": [
+  {
+   "endInWindow": 7,
+   "geneId": "LOC_Os04g52830",
+   "genomeEnd": 31456943,
+   "genomeStart": 31455944,
+   "startInWindow": 1,
+   "strand": "+",
+   "type": "3kb_upstream"
+  },
+  {
+   "endInWindow": 578,
+   "geneId": "LOC_Os04g52820",
+   "genomeEnd": 31457514,
+   "genomeStart": 31456515,
+   "startInWindow": 1,
+   "strand": "+",
+   "type": "5kb_downstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os04g52830",
+   "genomeEnd": 31457943,
+   "genomeStart": 31456944,
+   "startInWindow": 8,
+   "strand": "+",
+   "type": "2kb_upstream"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr4:31457437-31457439",
+ "sequence": "ATTTCTGGCTATATATGTGAATGGTGTTGGTTGCTGAACGAATTTTGGAAGAAAGCTTCACAAAAATTGAGGCAAATGCTCATTGATATCCTACTAGTAATAAAAGTCACATTCATTCACAACGTACAGTTTGTTTCCCAGGAGTTTTGTCCGTTACCTGAAGTACGATCTCTGACTTTCTTTTTGCGTACGTTGGCACGAGCGATCCGGGTATACGGATGTAAACGTAGTAATAATAATAACAGATCAAACTTTTCTCTTTTCTTTCTCTTCTCCTTTTTATCTCATCGGTTCATTGCTGACATCACCTAACTGCACTAGCTCAACCCCCCCGCCCCAAAAAAAAAAAAGTTTCAGAAAAGCCGGAGGGTCAAACGCTGGTGCGGTAACTTTTTCCGCAGTCGGGGTCAAACGTGTGACTGTTCAGTAAAAAAAAAAAAAGGGAATTGGCCACTTGGAAGCTAATCGATGGGGGCTTGACCAGCCATTAGCGAGCGCGATTAGTGCGTAACTTTCACGTTTACCGGGGCGGTAACTTTACCCGGTTGAGAAGACAGCCGTCCTTATCCACACCGGACAGCCTGGCACCAGATTAAACAAATGTAGGTGGAATAAAATACAGACCTCTCGGTTAATAAAGTAATGTTTTCCTACTAATGAGTCTATAGTTTCTCTCACTACAGGTAATAATAAAATAAAATACTCTACTATACATTTTTTTGGCATAAACTCCAGGTACTGTATGCCCGTGCAGTTCCAATCCATCTCTGATCATGCACCGTCCTCTTAATTTTGCGTAAATAATTCACTATATTATTGCCTTTTGTTTGGATCAACCTCTCTCATATCAGGCACTAGAAATAATTGAGGGATAATGCATTGTTTTTTATTTTTATATTCTATTAGGTGGTATAAATTTTCCATCCGAAAATATAAAAACTACGAATCTGAACAAACATTAAATATCTCTTCCGATGATACTATATTTTTATATTTTTGGGAC",
+ "siteEnd": 31457439,
+ "siteStart": 31457437,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop3": [
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 31457270,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A119",
+     "HEG4"
+    ],
+    "pos": 31457364,
+    "ref": "TA"
+   },
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 31457369,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 31457410,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "pos": 31457863,
+    "ref": "G"
+   }
+  ]
+ },
+ "windowEnd": 31457939,
+ "windowStart": 31456937
+}
