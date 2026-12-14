@@ -27,8 +27,11 @@
   run where `input/` exists (skipped in CI).
 
 ## Demo traces
-- 7 AB1 files in `public/demo/` with `demos.json` (expected call per demo). The user approved publishing these
-  files and their expected calls on 2026-12-14. They drive Vitest (`tests/unit/demos.test.ts`) and Playwright.
+- 7 AB1 files in `public/demo/` with `demos.json` (id, file, entry, title, description, lesson — titles and
+  lessons are rendered only after the student submits). The user approved publishing these files on 2026-12-14.
+- Expected calls/signatures live only in `tests/fixtures/demo-expected.json`; a guard test fails if they appear in
+  `demos.json`. They drive Vitest (`tests/unit/demos.test.ts`) and Playwright.
+- The AB1 files keep their instrument metadata (plate/run names, run dates, instrument serial, owner code).
 - Student file names are not part of the demo metadata.
 
 ## Consequences
