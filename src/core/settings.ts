@@ -19,6 +19,9 @@ export interface AnalysisSettings {
   minJunctionQ: number;
   /** Highest acceptable secondary/primary peak ratio in the quality window and at every reported event. */
   maxSecondaryRatio: number;
+  /** Inconclusive when at least this many read positions in the event window have secondary peaks above
+   *  maxSecondaryRatio (a mixture of molecules can start beyond the quality window, e.g. a heterozygous indel). */
+  maxMixedPositions: number;
   /** Lowest acceptable identity of alignment columns outside the event window. */
   minFlankIdentity: number;
   /** Best alignment score must beat the best alignment to the other allele kind by at least this much. */
@@ -34,6 +37,7 @@ export const DEFAULT_SETTINGS: AnalysisSettings = {
   minAnchor: 30,
   minJunctionQ: 20,
   maxSecondaryRatio: 0.3,
+  maxMixedPositions: 3,
   minFlankIdentity: 0.95,
   minAlleleScoreMargin: 20,
   scoring: DEFAULT_SCORING,

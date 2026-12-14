@@ -93,34 +93,52 @@ export interface ClassifyOptions {
 export const JUNCTION_VARIANT_PAD = 3;
 /** Read bases inspected on each side of a gap when no read base aligns to the quality window. */
 export const GAP_FLANK_BASES = 5;
+/** More unaligned trimmed read bases than this beyond a short alignment end → the read may hide a change. */
+export const MAX_UNALIGNED_TAIL = 3;
+/** An event within this many read bases of either alignment end cannot be judged. */
+export const END_MARGIN_BASES = 5;
 
 type Span = { start: number; end: number };
 interface QualitySummary { minQ: number; maxSec: number; hasN: boolean }
 
-function summarize(read: OrientedRead, r: Span): QualitySummary {
+/** Read indices already blamed by an earlier reason, per criterion (so one bad base gives one reason). */
+interface Blamed { q: Set<number>; sec: Set<number>; n: Set<number> }
+const noBlame = (): Blamed => ({ q: new Set(), sec: new Set(), n: new Set() });
+
+/** Quality over read bases [r.start, r.end) (clamped), ignoring indices already blamed; null for an empty span. */
+function summarize(read: OrientedRead, r: Span, skip: Blamed = noBlame()): QualitySummary | null {
   const s = Math.max(0, r.start), e = Math.min(read.seq.length, r.end);
-  if (e <= s) return { minQ: 0, maxSec: 1, hasN: false };
+  if (e <= s) return null;
   let minQ = Infinity, maxSec = 0, hasN = false;
   for (let k = s; k < e; k++) {
-    minQ = Math.min(minQ, read.quals[k] ?? 0);
-    maxSec = Math.max(maxSec, read.secondary[k] ?? 1);
-    if (read.seq[k] === "N") hasN = true;
+    if (!skip.q.has(k)) minQ = Math.min(minQ, read.quals[k] ?? 0);
+    if (!skip.sec.has(k)) maxSec = Math.max(maxSec, read.secondary[k] ?? 1);
+    if (!skip.n.has(k) && read.seq[k] === "N") hasN = true;
   }
   return { minQ, maxSec, hasN };
+}
+
+/** Record the bases of `r` that fail each check, so later per-event checks do not repeat the same complaint. */
+function blame(read: OrientedRead, r: Span, s: AnalysisSettings, into: Blamed): void {
+  for (let k = Math.max(0, r.start); k < Math.min(read.seq.length, r.end); k++) {
+    if ((read.quals[k] ?? 0) < s.minJunctionQ) into.q.add(k);
+    if ((read.secondary[k] ?? 1) > s.maxSecondaryRatio) into.sec.add(k);
+    if (read.seq[k] === "N") into.n.add(k);
+  }
 }
 
 const merge = (a: QualitySummary | null, b: QualitySummary | null): QualitySummary | null =>
   !a ? b : !b ? a : { minQ: Math.min(a.minQ, b.minQ), maxSec: Math.max(a.maxSec, b.maxSec), hasN: a.hasN || b.hasN };
 
 /**
- * Quality of the read bases aligned to allele window `win`; the gap flanks when the window is wholly deleted; null
+ * Read bases aligned to allele window `win`; the bases flanking the gap when the window is wholly deleted; null
  * when the alignment does not reach the window (the anchor guard reports that case).
  */
-function windowQuality(read: OrientedRead, aln: Alignment, win: Window): QualitySummary | null {
+function windowReadSpan(aln: Alignment, win: Window): Span | null {
   if (win.end <= aln.targetStart || win.start >= aln.targetEnd) return null;
   const r = readIntervalForTarget(aln, win);
-  if (r.end > r.start) return summarize(read, r);
-  return summarize(read, { start: r.start - GAP_FLANK_BASES, end: r.start + GAP_FLANK_BASES });
+  if (r.end > r.start) return r;
+  return { start: r.start - GAP_FLANK_BASES, end: r.start + GAP_FLANK_BASES };
 }
 
 /** Read bases that support an event: inserted/substituted bases, or the two bases flanking a deletion gap. */
@@ -167,6 +185,26 @@ const eventOverlaps = (ev: FootprintEvent, sp: Span) =>
   ev.type === "I" ? ev.alleleStart >= sp.start && ev.alleleStart <= sp.end
                   : ev.alleleStart < sp.end && ev.alleleStart + ev.length > sp.start;
 
+interface MaskedSite { v: MaskedVariant; raw: Span; wide: Span }
+
+/**
+ * Does `e` reproduce one of the masked variant's ALT alleles? Substitution: same base position, read base = ALT
+ * base there. Indel: same net length (`*` = deletion of the whole REF) and the event lies wholly inside the
+ * repeat-widened span. Anything else overlapping the variant is NOT the parental difference.
+ */
+function matchesAlt(e: FootprintEvent, m: MaskedSite, a: Allele): boolean {
+  const { v, wide } = m;
+  return v.alts.some((alt) => {
+    if (alt !== "*" && alt.length === v.ref.length) {
+      const g = a.gpos[e.alleleStart];
+      return e.type === "X" && g != null && g >= v.pos && g < v.pos + v.ref.length && e.seq === alt[g - v.pos];
+    }
+    const diff = alt === "*" ? -v.ref.length : alt.length - v.ref.length;
+    if (diff < 0) return e.type === "D" && e.length === -diff && e.alleleStart >= wide.start && e.alleleStart + e.length <= wide.end;
+    return e.type === "I" && e.length === diff && e.alleleStart >= wide.start && e.alleleStart <= wide.end;
+  });
+}
+
 function typeFromEvents(ev: FootprintEvent[]): CallType {
   if (!ev.length) return "precise_excision";
   if (ev.every((e) => e.type === "I")) return "insertion_footprint";
@@ -187,7 +225,7 @@ function qualityReasons(q: QualitySummary | null, where: string, s: AnalysisSett
   const out: string[] = [];
   if (!q) return out;
   if (q.minQ < s.minJunctionQ)
-    out.push(`Some bases ${where} have low quality (lowest Q${q.minQ}; need Q${s.minJunctionQ}), so differences there may be basecalling errors.`);
+    out.push(`Some bases ${where} have low quality: lowest quality score ${q.minQ} (need at least ${s.minJunctionQ}), so differences there may be basecalling errors.`);
   if (q.maxSec > s.maxSecondaryRatio)
     out.push(`Overlapping peaks ${where} (second peak ${pct(q.maxSec)} as tall as the main one; limit ${pct(s.maxSecondaryRatio)}) suggest a mixed sample or two different alleles.`);
   if (q.hasN) out.push(`The basecaller could not decide some bases (N) ${where}.`);
@@ -247,7 +285,7 @@ export function classifyRead(
   const reasons: string[] = [];
   const notes: string[] = [...allele.warnings];
   if (scoreMargin < s.minAlleleScoreMargin)
-    reasons.push(`The read matches the empty site and the mPing-containing version about equally well (score difference ${scoreMargin}; need ${s.minAlleleScoreMargin}), so it cannot tell them apart.`);
+    reasons.push(`The read matches the empty site and the mPing-containing version about equally well (alignment score difference ${scoreMargin}; need at least ${s.minAlleleScoreMargin}), so it cannot tell them apart.`);
 
   if (best.kind === "inserted") {
     const el = allele.element!;
@@ -256,7 +294,8 @@ export function classifyRead(
       reasons.push(`The read does not extend at least ${s.minAnchor} bp into both the rice DNA and mPing at either end of the element.`);
     const junctions = crossed.length ? crossed : [el.start, el.end];
     const q = junctions
-      .map((b) => windowQuality(read, aln, { start: b - s.qualityFlank, end: b + s.qualityFlank }))
+      .map((b) => windowReadSpan(aln, { start: b - s.qualityFlank, end: b + s.qualityFlank }))
+      .map((sp) => (sp ? summarize(read, sp) : null))
       .reduce(merge, null);
     reasons.push(...qualityReasons(q, "where the read crosses into mPing", s));
     const fid = columnIdentity(aln, read.seq, allele.seq, null);
@@ -275,38 +314,65 @@ export function classifyRead(
   if (!spans(aln, tsd.start, tsd.end, s.minAnchor))
     reasons.push(`The read does not extend at least ${s.minAnchor} bp past both sides of the excision site, so a change near the edge could be missed.`);
 
-  const junction = { start: tsd.start - JUNCTION_VARIANT_PAD, end: tsd.end + JUNCTION_VARIANT_PAD };
-  const atJunction = alleles.masked.some((v) => {
-    const sp = variantSpan(v, allele, false);
-    return sp !== null && sp.start < junction.end && sp.end > junction.start;
+  // Unaligned tails: the read goes on but stops matching before it is well past the event window.
+  const tailR = read.seq.length - aln.queryEnd, tailL = aln.queryStart;
+  const stopped = (bp: number) =>
+    `The read stops matching the expected sequence ${Math.max(0, bp)} bp from the excision site; there may be a change there the app cannot describe.`;
+  if (aln.targetStart > eventWin.start - s.minAnchor && tailL > MAX_UNALIGNED_TAIL) reasons.push(stopped(tsd.start - aln.targetStart));
+  if (aln.targetEnd < eventWin.end + s.minAnchor && tailR > MAX_UNALIGNED_TAIL) reasons.push(stopped(aln.targetEnd - tsd.end));
+
+  const sites: MaskedSite[] = alleles.masked.flatMap((v) => {
+    const raw = variantSpan(v, allele, false), wide = variantSpan(v, allele, true);
+    return raw && wide ? [{ v, raw, wide }] : [];
   });
-  if (atJunction)
+  const junction = { start: tsd.start - JUNCTION_VARIANT_PAD, end: tsd.end + JUNCTION_VARIANT_PAD };
+  if (sites.some(({ wide }) => wide.start < junction.end && wide.end > junction.start))
     reasons.push("A known difference between the parents sits right at the excision site, so the footprint cannot be judged automatically.");
 
   const all = extractEvents(aln, read.seq, allele, eventWin);
-  const maskedSpans = alleles.masked.map((v) => variantSpan(v, allele, true)).filter((x): x is Span => x !== null);
-  const isKnown = (e: FootprintEvent) => maskedSpans.some((sp) => eventOverlaps(e, sp));
+  const isKnown = (e: FootprintEvent) => sites.some((m) => eventOverlaps(e, m.wide) && matchesAlt(e, m, allele));
   const knownVariantEvents = all.filter(isKnown).map((e) => ({ ...e, knownVariant: true }));
   const events = all.filter((e) => !isKnown(e));
+  if (events.some((e) => sites.some((m) => eventOverlaps(e, m.wide))))
+    reasons.push("This change overlaps a place where the two parent strains already differ, so the app can't tell a footprint from the parental difference.");
 
-  const q = windowQuality(read, aln, qualWin);
-  reasons.push(...qualityReasons(q, "near the excision site", s));
+  const qSpan = windowReadSpan(aln, qualWin);
+  const q = qSpan ? summarize(read, qSpan) : null;
+  const qReasons = qualityReasons(q, "near the excision site", s);
+  reasons.push(...qReasons);
+  const blamed = noBlame();
+  if (qSpan && qReasons.length) blame(read, qSpan, s, blamed);
   for (const e of events) {
-    const eq = summarize(read, eventReadSpan(e));
+    const sp = eventReadSpan(e);
     const what = describeEvent(e, allele);
+    if (sp.start - aln.queryStart < END_MARGIN_BASES || aln.queryEnd - sp.end < END_MARGIN_BASES)
+      reasons.push(`The ${what} is too close to the end of the matching part of the read to judge.`);
+    const eq = summarize(read, sp, blamed);
+    if (!eq) continue;
     if (eq.minQ < s.minJunctionQ)
-      reasons.push(`The ${what} sits on low-quality bases (Q${eq.minQ}; need Q${s.minJunctionQ}), so it may be a basecalling error.`);
+      reasons.push(`The ${what} sits on a base with quality score ${eq.minQ} (need at least ${s.minJunctionQ}), so it may be a basecalling error.`);
     if (eq.maxSec > s.maxSecondaryRatio)
       reasons.push(`The ${what} sits on overlapping peaks (second peak ${pct(eq.maxSec)} as tall as the main one), which suggests a mixed sample.`);
     if (eq.hasN) reasons.push(`The ${what} includes bases the basecaller could not decide (N).`);
+    blame(read, sp, s, blamed);
   }
+
+  // Mixtures can start beyond the quality window (e.g. a heterozygous indel downstream of the site).
+  const evSpan = readIntervalForTarget(aln, eventWin);
+  let mixed = 0;
+  for (let k = evSpan.start; k < evSpan.end; k++) if ((read.secondary[k] ?? 1) > s.maxSecondaryRatio) mixed++;
+  const windowMixed = q !== null && q.maxSec > s.maxSecondaryRatio;
+  if (mixed >= s.maxMixedPositions && !windowMixed)
+    reasons.push(`Overlapping peaks downstream of the site suggest a mixture of DNA molecules (${mixed} positions with a second peak above ${pct(s.maxSecondaryRatio)} of the main one).`);
 
   const fid = columnIdentity(aln, read.seq, allele.seq, eventWin);
   if (fid < s.minFlankIdentity)
     reasons.push(`Away from the excision site the read matches the expected sequence only ${(fid * 100).toFixed(1)}% (need ${s.minFlankIdentity * 100}%), so it may come from a different place or be poor overall.`);
 
   if (knownVariantEvents.length)
-    notes.push(`${knownVariantEvents.length} difference(s) at known parental variant positions were not counted as footprints.`);
+    notes.push(knownVariantEvents.length === 1
+      ? "1 difference sits where the two parent strains are already known to differ, so it was not counted as a footprint."
+      : `${knownVariantEvents.length} differences sit where the two parent strains are already known to differ, so they were not counted as footprints.`);
   if (signatureIsApproximate(events))
     notes.push("Part of this footprint falls on bases without a genome coordinate, so the written signature is approximate.");
 

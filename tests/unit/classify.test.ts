@@ -235,7 +235,7 @@ describe("classifyRead — toy locus", () => {
     expect(r.call).toBe("inconclusive");
     expect(r.tentativeCall).toBe("deletion_footprint");
     expect(reasonsText(r)).toMatch(/2-bp deletion/);
-    expect(reasonsText(r)).toMatch(/Q12/);
+    expect(reasonsText(r)).toMatch(/quality score 12 \(need at least 20\)/);
     // The TSD±20 window itself is clean.
     expect(r.metrics.minJunctionQ).toBe(40);
   });
@@ -291,6 +291,172 @@ describe("classifyRead — known parental variants", () => {
     expect(r.call).toBe("inconclusive");
     expect(r.tentativeCall).toBe("precise_excision");
     expect(reasonsText(r)).toMatch(/known difference between the parents sits right at the excision site/);
+  });
+});
+
+// Review round 1: cases where the first version gave confident wrong calls.
+/** Toy locus with custom flanks / variants (same window layout as the main toy locus). */
+function mkLocus(left: string, right: string, variants: unknown[] = []) {
+  const seq = left + "TAA" + right;
+  const l = LocusSchema.parse({ ...baseLocus, sequence: seq, variantsByPopulation: { Pop1: variants }, windowEnd: W0 + seq.length - 1 });
+  const a = buildExpectedAlleles(l, "Pop1", "HEG4", MPING);
+  const p = seq.slice(TS - 300, TE + 300);
+  /** Delete allele [x, y) from the precise read of this locus. */
+  const d = (x: number, y: number) => p.slice(0, x - R0) + p.slice(y - R0);
+  return { seq, a, p, d };
+}
+const SWALLOW = /overlaps a place where the two parent strains already differ/;
+
+describe("review: footprints overlapping known parental variants", () => {
+  // Masked multi-allelic CA>C,CAA at TE+8..TE+9 (other parent).
+  const ca = mkLocus(LEFT, RIGHT.slice(0, 8) + "CAG" + RIGHT.slice(11),
+    [{ pos: gposOf(TE + 8), ref: "CA", alts: ["C", "CAA"], parents: ["NB"], partial: false }]);
+
+  it("the parental 1-bp deletion itself is a known variant → precise", () => {
+    const r = classifyRead(synthesizeTrace(ca.d(TE + 9, TE + 10)), ca.a);
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("precise_excision");
+    expect(r.knownVariantEvents).toHaveLength(1);
+    expect(r.notes).toContain("1 difference sits where the two parent strains are already known to differ, so it was not counted as a footprint.");
+  });
+
+  it("a 3-bp deletion over a 1-bp masked deletion is not the parental allele → inconclusive", () => {
+    const r = classifyRead(synthesizeTrace(ca.d(TE + 9, TE + 12)), ca.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(SWALLOW);
+  });
+
+  it("a 10-bp footprint deletion swallowing the masked variant → inconclusive", () => {
+    const r = classifyRead(synthesizeTrace(ca.d(TE, TE + 10)), ca.a);
+    expect(r.call).toBe("inconclusive");
+    expect(r.tentativeCall).toBe("deletion_footprint");
+    expect(reasonsText(r)).toMatch(SWALLOW);
+  });
+
+  // Masked SNP at TE+6.
+  const snpRef = SEQ[TE + 6]!;
+  const snp = mkLocus(LEFT, RIGHT,
+    [{ pos: gposOf(TE + 6), ref: snpRef, alts: [snpRef === "A" ? "G" : "A"], parents: ["NB"], partial: false }]);
+
+  it("a 12-bp deletion covering a masked SNP → inconclusive", () => {
+    const r = classifyRead(synthesizeTrace(snp.d(TE, TE + 12)), snp.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(SWALLOW);
+  });
+
+  it("a 2-bp insertion at a masked SNP → inconclusive", () => {
+    const k = TE + 6 - R0;
+    const r = classifyRead(synthesizeTrace(snp.p.slice(0, k) + "GG" + snp.p.slice(k)), snp.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(SWALLOW);
+  });
+
+  it("a substitution to a base other than the masked ALT → inconclusive", () => {
+    const k = TE + 6 - R0;
+    const other = "ACGT".split("").find((b) => b !== snpRef && b !== (snpRef === "A" ? "G" : "A"))!;
+    const r = classifyRead(synthesizeTrace(snp.p.slice(0, k) + other + snp.p.slice(k + 1)), snp.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(SWALLOW);
+  });
+
+  // Masked AA>A,* at TE+4..TE+5 inside an A run that touches the TSD (TAA + AAAAAAA + C): the indel can slide into
+  // the TSD, so the junction cannot be judged whatever the read shows.
+  const run9 = mkLocus(LEFT, "AAAAAAAC" + RIGHT.slice(8),
+    [{ pos: gposOf(TE + 4), ref: "AA", alts: ["A", "*"], parents: ["NB"], partial: false }]);
+
+  it.each([
+    ["4-bp deletion in the A run", TE, TE + 4],
+    ["5-bp deletion including TSD As", TS + 1, TS + 6],
+    ["1-bp deletion of a TSD A", TS + 2, TS + 3],
+  ])("masked indel in a run sliding into the TSD: %s → inconclusive", (_n, x, y) => {
+    const r = classifyRead(synthesizeTrace(run9.d(x, y)), run9.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(/known difference between the parents sits right at the excision site/);
+  });
+});
+
+describe("review: unaligned read tails and events at alignment ends", () => {
+  it("read to TE+45 with a 4-bp deletion at TE+36 (aligner clips the tail) → inconclusive", () => {
+    const ends = SEQ.slice(TS - 300, TE + 45);
+    const k = TE + 36 - R0;
+    const r = run(ends.slice(0, k) + ends.slice(k + 4));
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(/stops matching the expected sequence \d+ bp from the excision site/);
+  });
+
+  it("35 bp of correct flank then 150 bp of unrelated high-quality sequence → inconclusive", () => {
+    const r = run(SEQ.slice(TS - 300, TE + 35) + randomDna(150, makeRng(5)));
+    expect(r.call).toBe("inconclusive");
+    // The alignment may run a few bases into the random tail by chance (here it reaches 44 bp).
+    expect(reasonsText(r)).toMatch(/stops matching the expected sequence (3[5-9]|4\d) bp from the excision site/);
+  });
+
+  it("unaligned tail on the left (reverse read) → inconclusive", () => {
+    const r = run(reverseComplement(randomDna(150, makeRng(6)) + SEQ.slice(TS - 35, TE + 300)));
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(/stops matching the expected sequence 35 bp from the excision site/);
+  });
+
+  it("a clean read that simply ends 40 bp past the TSD is not penalised", () => {
+    const r = run(SEQ.slice(TS - 300, TE + 40));
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("precise_excision");
+  });
+
+  it("a substitution 3 bases from the end of the alignment → inconclusive", () => {
+    const read = SEQ.slice(TS - 300, TE + 40);
+    const k = TE + 37 - R0;
+    const r = run(read.slice(0, k) + (read[k] === "G" ? "C" : "G") + read.slice(k + 1));
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(/too close to the end of the matching part of the read/);
+  });
+});
+
+describe("review: mixed peaks beyond the quality window", () => {
+  it("precise + 1-bp-deletion mixture from TE+50 onward → inconclusive", () => {
+    const k = TE + 50 - R0;
+    const shifted = PRECISE.slice(0, k) + PRECISE.slice(k + 1);
+    const mixedAt: Record<number, string> = {};
+    for (let i = k; i < PRECISE.length - 1; i++) if (shifted[i] !== PRECISE[i]) mixedAt[i] = shifted[i]!;
+    const r = run(PRECISE, { mixedAt, mixedFraction: 0.8 });
+    expect(r.call).toBe("inconclusive");
+    expect(r.tentativeCall).toBe("precise_excision");
+    expect(reasonsText(r)).toMatch(/overlapping peaks downstream of the site suggest a mixture of DNA molecules/i);
+  });
+
+  it("a single mixed position away from events stays below the threshold", () => {
+    const k = TE + 50 - R0;
+    const r = run(PRECISE, { mixedAt: { [k]: PRECISE[k] === "A" ? "C" : "A" }, mixedFraction: 0.5 });
+    expect(r.call).toBe("precise_excision");
+  });
+});
+
+describe("review: reason wording and de-duplication", () => {
+  it("score margin is described as an alignment score difference", () => {
+    const r = run(LEFT.slice(150) + "TAA");
+    expect(reasonsText(r)).toMatch(/alignment score difference 0/);
+  });
+
+  it("a low-quality base inside the quality window that is also an event is reported once", () => {
+    const k = TE + 5 - R0;
+    const read = PRECISE.slice(0, k) + (PRECISE[k] === "G" ? "C" : "G") + PRECISE.slice(k + 1);
+    const quals = Array<number>(read.length).fill(40);
+    quals[k] = 9;
+    const r = run(read, { quals });
+    expect(r.call).toBe("inconclusive");
+    expect(r.reasons.filter((x) => /quality score 9/.test(x))).toHaveLength(1);
+  });
+
+  it("an event on a base without a genome coordinate adds the approximate-signature note", () => {
+    // HEG4 carries an applied C>CGT insertion at TE+10; the read lacks the inserted GT.
+    const right = RIGHT.slice(0, 10) + "CA" + RIGHT.slice(12);
+    const l = mkLocus(LEFT, right, [{ pos: gposOf(TE + 10), ref: "C", alts: ["CGT"], parents: ["HEG4"], partial: false }]);
+    expect(l.a.applied).toHaveLength(1);
+    const e = l.a.empty.seq;
+    const read = e.slice(TS - 300, TE + 11) + e.slice(TE + 13, TE + 302);
+    const r = classifyRead(synthesizeTrace(read), l.a);
+    expect(r.call).toBe("deletion_footprint");
+    expect(r.notes.some((n) => /approximate/.test(n))).toBe(true);
   });
 });
 
