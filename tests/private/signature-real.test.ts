@@ -22,7 +22,8 @@ const KEY = answerKeyPath();
 type Answer = { footprint_signature: string; footprint_net_indel_bp: string };
 
 describe.skipIf(!KEY)("real answer-key footprint signatures", () => {
-  const entries = Object.entries((JSON.parse(readFileSync(KEY!, "utf8")) as { entries: Record<string, Answer> }).entries);
+  // Read lazily: describe bodies run during collection even when skipped (e.g. in CI without the key).
+  const entries = KEY ? Object.entries((JSON.parse(readFileSync(KEY, "utf8")) as { entries: Record<string, Answer> }).entries) : [];
 
   it("every non-empty signature parses, and net indel matches footprint_net_indel_bp", () => {
     const failures: string[] = [], mismatches: string[] = [];
