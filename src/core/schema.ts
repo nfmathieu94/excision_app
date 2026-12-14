@@ -95,6 +95,30 @@ export const ManifestSchema = z
   })
   .strict();
 
+export const DemoSchema = z
+  .object({
+    id: z.string().regex(/^demo-\d+$/),
+    file: z.string().regex(/^demo-\d+-[A-Za-z0-9_]+-[A-Za-z0-9_-]+-[FR]\.ab1$/),
+    entryId: z.string().min(1),
+    direction: z.enum(["F", "R"]),
+    title: z.string().min(1),
+    description: z.string().min(1),
+    lesson: z.string().min(1),
+    expectedCall: z.enum([
+      "precise_excision",
+      "insertion_footprint",
+      "deletion_footprint",
+      "complex_footprint",
+      "unchanged_insertion",
+      "inconclusive",
+    ]),
+    expectedSignature: z.string(),
+  })
+  .strict();
+
+export const DemosSchema = z.object({ demos: z.array(DemoSchema).min(1) }).strict();
+
+export type Demo = z.infer<typeof DemoSchema>;
 export type ParentalVariant = z.infer<typeof VariantSchema>;
 export type Feature = z.infer<typeof FeatureSchema>;
 export type Locus = z.infer<typeof LocusSchema>;

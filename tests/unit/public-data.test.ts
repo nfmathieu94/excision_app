@@ -1,11 +1,16 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { IndexSchema, LocusSchema, ManifestSchema, MpingSchema } from "@/core/schema";
+import { DemosSchema, IndexSchema, LocusSchema, ManifestSchema, MpingSchema } from "@/core/schema";
 
 const DATA = "public/data";
 const FORBIDDEN =
   /footprint_signature|footprint_status|call_status|support_reads|insertion_reads|kmer_validation|analysis_flag|dropdown_label|"student"|sheet_notes|"quality"|excised_clean|excised_mixed|\b\d+_(D|I|X)_[0-9ACGTN]/;
+// Demos legitimately carry app-computed signatures (e.g. 39904173_D_14), so that one pattern is scoped to public/data.
+const SIGNATURE_PATTERN = /\b\d+_(D|I|X)_[0-9ACGTN]/;
+const FORBIDDEN_DEMO = new RegExp(
+  FORBIDDEN.source.replace("|\\b\\d+_(D|I|X)_[0-9ACGTN]", ""),
+);
 
 function readJson(path: string): unknown {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -89,5 +94,25 @@ describe("answer-leak guard", () => {
     const base = readJson(join(lociDir, locusFiles[0] as string)) as Record<string, unknown>;
     const bad = { ...base, sequence: `${String(base.sequence)}A` };
     expect(LocusSchema.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("demos manifest", () => {
+  const demosPath = "public/demo/demos.json";
+  it("matches schema, references real files and index entries, and has no answer-key content", () => {
+    const text = readFileSync(demosPath, "utf8");
+    const demos = DemosSchema.parse(JSON.parse(text)).demos;
+    const ids = new Set(index.entries.map((e) => e.entryId));
+    for (const d of demos) {
+      expect(existsSync(join("public/demo", d.file)), d.file).toBe(true);
+      expect(ids.has(d.entryId), d.entryId).toBe(true);
+    }
+    expect(FORBIDDEN_DEMO.test(text)).toBe(false);
+    expect(FORBIDDEN_DEMO.source).not.toMatch(/\(D\|I\|X\)/);
+    expect(SIGNATURE_PATTERN.test("39904173_D_14")).toBe(true);
+  });
+
+  it("schema is strict", () => {
+    expect(DemosSchema.safeParse({ demos: [{ id: "demo-1", extra: 1 }] }).success).toBe(false);
   });
 });
