@@ -1,4 +1,4 @@
-// Plain-language text for the student UI (first-year genetics level): call types, site context, grouped reasons
+// Plain-language text for the student UI (first-year genetics level): call types, site source, grouped reasons
 // and metrics. Pure so the wording is unit-tested and shared by UI and any future report.
 import type { CallMetrics, CallType } from "./classify";
 import type { AnalysisSettings } from "./settings";
@@ -49,28 +49,6 @@ const SITE_SOURCES: Record<string, string> = {
 };
 
 export const describeSiteSource = (source: string): string => SITE_SOURCES[source] ?? source;
-
-function list(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
-const IN_GENE: Record<string, string> = {
-  intron: "In an intron of",
-  CDS: "In the protein-coding part of",
-  five_prime_UTR: "In the 5′ untranslated region (UTR) of",
-  three_prime_UTR: "In the 3′ untranslated region (UTR) of",
-};
-
-/** "In an intron of LOC_…", "Within about 1 kb upstream of LOC_…", … (feature classes from the sites table). */
-export function describeGeneContext(featureClass: string, genes: string[]): string {
-  if (featureClass === "intergenic") return "Between genes (not in or right next to a gene).";
-  const g = list(genes);
-  if (featureClass in IN_GENE) return `${IN_GENE[featureClass]} ${g}.`;
-  const m = /^(\d+)kb_(upstream|downstream)$/.exec(featureClass);
-  if (m) return `${m[1] === "1" ? "Within about" : "About"} ${m[1]} kb ${m[2]} of ${g}.`;
-  return `${featureClass}: ${g}.`;
-}
 
 /** Reasons classify.ts writes about one specific change (see describeEvent / the homopolymer reason there). */
 const EVENT_REASON = /^(The (\d+-bp deletion at|insertion of \S+ after|substitution \S+ at) |A \d+-bp change inside a run )/;

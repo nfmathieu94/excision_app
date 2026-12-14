@@ -1,11 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DemosSchema, IndexSchema, LocusSchema, ManifestSchema, MpingSchema } from "@/core/schema";
+import { DemosSchema, FeatureSchema, IndexEntrySchema, IndexSchema, LocusSchema, ManifestSchema, MpingSchema } from "@/core/schema";
 
 const DATA = "public/data";
 const FORBIDDEN =
-  /footprint_signature|footprint_status|call_status|support_reads|insertion_reads|kmer_validation|analysis_flag|dropdown_label|"student"|sheet_notes|"quality"|excised_clean|excised_mixed|\b\d+_(D|I|X)_[0-9ACGTN]/;
+  /footprint_signature|footprint_status|call_status|support_reads|insertion_reads|kmer_validation|analysis_flag|dropdown_label|"student"|sheet_notes|"quality"|excised_clean|excised_mixed|siteFeatureClass|siteGenes|site_feature_class|site_genes|\d+kb_(up|down)stream|"intergenic"|\b\d+_(D|I|X)_[0-9ACGTN]/;
 // Demos legitimately carry app-computed signatures (e.g. 39904173_D_14), so that one pattern is scoped to public/data.
 const SIGNATURE_PATTERN = /\b\d+_(D|I|X)_[0-9ACGTN]/;
 const FORBIDDEN_DEMO = new RegExp(
@@ -88,6 +88,30 @@ describe("answer-leak guard", () => {
     const leaky = { ...base, call_status: "excised_clean" };
     expect(LocusSchema.safeParse(leaky).success).toBe(false);
     expect(FORBIDDEN.test(JSON.stringify(leaky))).toBe(true);
+  });
+
+  it("guard and schema reject the site's gene context (students work it out from the gene features)", () => {
+    for (const leak of ['"siteFeatureClass": "CDS"', '"siteGenes": []', '"type": "1kb_upstream"', '"type": "5kb_downstream"', '"type": "intergenic"']) {
+      expect(FORBIDDEN.test(leak), leak).toBe(true);
+      expect(FORBIDDEN_DEMO.test(leak), leak).toBe(true);
+    }
+    const entry = index.entries[0]!;
+    expect(IndexEntrySchema.safeParse(entry).success).toBe(true);
+    expect(IndexEntrySchema.safeParse({ ...entry, siteFeatureClass: "CDS" }).success).toBe(false);
+    expect(IndexEntrySchema.safeParse({ ...entry, siteGenes: ["LOC_A"] }).success).toBe(false);
+    const feature = { type: "CDS", geneId: "LOC_A", strand: "+", startInWindow: 1, endInWindow: 9, genomeStart: 1, genomeEnd: 9 };
+    for (const type of ["gene", "mRNA", "exon", "CDS", "five_prime_UTR", "three_prime_UTR", "intron"]) {
+      expect(FeatureSchema.safeParse({ ...feature, type }).success, type).toBe(true);
+    }
+    for (const type of ["1kb_upstream", "3kb_downstream", "intergenic"]) {
+      expect(FeatureSchema.safeParse({ ...feature, type }).success, type).toBe(false);
+    }
+  });
+
+  it("index labels name only the line and coordinate", () => {
+    for (const e of index.entries) {
+      expect(e.label).toBe(`${e.line} | ${e.locusId.split("-")[0]}`);
+    }
   });
 
   it("schema rejects inconsistent sequence length", () => {

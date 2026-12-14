@@ -5,6 +5,9 @@ Public output (committed): index.json, loci/<locus>.json, mping.json, manifest.j
 Private output (git-ignored): answer_key.json
 Deterministic; refuses to overwrite changed outputs without --force.
 
+Where a site sits relative to genes (site_feature_class, site_genes) is private: students work it out from the
+gene-model features. Derived feature rows (Nkb_upstream/downstream, intergenic) are dropped for the same reason.
+
 Parental variants are stored per population (`variantsByPopulation`) because the input lists them per
 line x locus row and the list (and its parent labels) differs between populations at the same locus.
 """
@@ -25,7 +28,11 @@ TSD_LEN = 3
 # Columns that go ONLY to the private answer key.
 ANSWER_COLS = ["call_status", "quality", "support_reads", "insertion_reads", "footprint_status",
                "footprint_signature", "footprint_net_indel_bp", "kmer_validation", "analysis_flag",
-               "in_cohort", "expected_excised_bp", "lines_excised_at_locus", "dropdown_label"]
+               "in_cohort", "expected_excised_bp", "lines_excised_at_locus", "dropdown_label",
+               "site_feature_class", "site_genes"]
+# Only gene-model feature types are public; derived pipeline classes (1kb_upstream, intergenic, ...) give the
+# site's gene context away.
+GENE_MODEL_TYPES = ("gene", "mRNA", "exon", "CDS", "five_prime_UTR", "three_prime_UTR", "intron")
 # Columns that describe the locus and must agree across every row sharing a locus_id.
 LOCUS_COLS = ["chrom", "site_start", "site_end", "window_start", "window_end", "window_length",
               "target_start_in_seq", "target_length", "expected_inserted_bp"]
@@ -113,7 +120,7 @@ def locus_file(locus_id: str) -> str:
 
 
 def label(site: dict) -> str:
-    return f"{site['line']} | {site['chrom']}:{to_int(site, 'site_start', site['entry_id'])} | {site['site_feature_class'] or 'unknown'}"
+    return f"{site['line']} | {site['chrom']}:{to_int(site, 'site_start', site['entry_id'])}"
 
 
 def sha256(path: Path) -> str:
@@ -144,8 +151,12 @@ def build(args) -> tuple[dict[Path, str], dict[Path, str]]:
         raise ValueError(f"mPing length {len(mping)} != {MPING_LEN}")
 
     feats_by_locus: dict[str, list] = {}
+    dropped_types: dict[str, int] = {}
     for i, f in enumerate(features, start=2):
         where = f"{args.features} line {i} ({f['locus_id']})"
+        if f["type"] not in GENE_MODEL_TYPES:
+            dropped_types[f["type"]] = dropped_types.get(f["type"], 0) + 1
+            continue
         feats_by_locus.setdefault(f["locus_id"], []).append({
             "type": f["type"], "geneId": f["gene_id"], "strand": f["strand"],
             "startInWindow": to_int(f, "start_in_window", where), "endInWindow": to_int(f, "end_in_window", where),
@@ -196,8 +207,7 @@ def build(args) -> tuple[dict[Path, str], dict[Path, str]]:
             "entryId": eid, "label": label(s), "population": pop, "line": s["line"],
             "locusId": lid, "locusFile": locus_file(lid), "parentOther": s["parent_other"],
             "parentHeg4": s["parent_heg4"], "donorParents": [p for p in s["donor_parents"].split(";") if p],
-            "siteSource": s["site_source"], "siteFeatureClass": s["site_feature_class"],
-            "siteGenes": [g for g in s["site_genes"].split(";") if g]})
+            "siteSource": s["site_source"]})
         answers[eid] = {c: s[c] for c in ANSWER_COLS}
 
     entries.sort(key=lambda e: (e["population"], e["line"], e["locusId"]))
@@ -221,6 +231,8 @@ def build(args) -> tuple[dict[Path, str], dict[Path, str]]:
     log(f"{len(entries)} entries, {len(loci)} loci ({n_unsupported} unsupported)")
     log(f"parental variants: {n_partial} partial (REF span not fully inside window)")
     log(f"features: {len(features)} rows, {n_unused_feats} feature rows for loci not in sites")
+    log(f"features: {sum(dropped_types.values())} derived feature rows dropped "
+        f"({', '.join(f'{t}={n}' for t, n in sorted(dropped_types.items())) or 'none'})")
     log(f"traces: {len(traces)} rows, {len(traces) - n_no_eid - n_bad_eid} linked to a site, "
         f"{n_no_eid} without entry_id, {n_bad_eid} with entry_id not in sites")
     return public, private

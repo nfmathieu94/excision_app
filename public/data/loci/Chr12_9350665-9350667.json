@@ -48,24 +48,6 @@
    "type": "exon"
   },
   {
-   "endInWindow": 690,
-   "geneId": "LOC_Os12g16340",
-   "genomeEnd": 9350854,
-   "genomeStart": 9350684,
-   "startInWindow": 520,
-   "strand": "+",
-   "type": "1kb_downstream"
-  },
-  {
-   "endInWindow": 690,
-   "geneId": "LOC_Os12g16350",
-   "genomeEnd": 9350854,
-   "genomeStart": 9350684,
-   "startInWindow": 520,
-   "strand": "+",
-   "type": "1kb_upstream"
-  },
-  {
    "endInWindow": 885,
    "geneId": "LOC_Os12g16350",
    "genomeEnd": 9351049,

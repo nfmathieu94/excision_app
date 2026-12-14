@@ -46,15 +46,6 @@
    "startInWindow": 84,
    "strand": "-",
    "type": "exon"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os03g28180",
-   "genomeEnd": 16222937,
-   "genomeStart": 16221938,
-   "startInWindow": 299,
-   "strand": "-",
-   "type": "1kb_upstream"
   }
  ],
  "geometry": "empty_window",

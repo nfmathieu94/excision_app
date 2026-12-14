@@ -64,33 +64,6 @@
    "startInWindow": 206,
    "strand": "+",
    "type": "exon"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os07g34340",
-   "genomeEnd": 20587990,
-   "genomeStart": 20586991,
-   "startInWindow": 366,
-   "strand": "+",
-   "type": "1kb_downstream"
-  },
-  {
-   "endInWindow": 423,
-   "geneId": "LOC_Os07g34350",
-   "genomeEnd": 20587048,
-   "genomeStart": 20586991,
-   "startInWindow": 366,
-   "strand": "+",
-   "type": "2kb_upstream"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os07g34350",
-   "genomeEnd": 20588048,
-   "genomeStart": 20587049,
-   "startInWindow": 424,
-   "strand": "+",
-   "type": "1kb_upstream"
   }
  ],
  "geometry": "empty_window",

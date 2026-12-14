@@ -37,33 +37,6 @@
    "startInWindow": 1,
    "strand": "-",
    "type": "mRNA"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os06g21580",
-   "genomeEnd": 12449247,
-   "genomeStart": 12448248,
-   "startInWindow": 383,
-   "strand": "-",
-   "type": "1kb_upstream"
-  },
-  {
-   "endInWindow": 789,
-   "geneId": "LOC_Os06g21590",
-   "genomeEnd": 12448654,
-   "genomeStart": 12448248,
-   "startInWindow": 383,
-   "strand": "+",
-   "type": "5kb_upstream"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os06g21590",
-   "genomeEnd": 12449654,
-   "genomeStart": 12448655,
-   "startInWindow": 790,
-   "strand": "+",
-   "type": "4kb_upstream"
   }
  ],
  "geometry": "empty_window",

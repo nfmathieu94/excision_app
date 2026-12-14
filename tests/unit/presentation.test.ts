@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   CALL_INFO,
   CALL_TYPES,
-  describeGeneContext,
   describeMetrics,
   describeSiteSource,
   groupReasons,
@@ -28,16 +27,6 @@ describe("site descriptions", () => {
     expect(describeSiteSource("reference_genome")).toMatch(/reference genome already contains/);
     expect(describeSiteSource("adjacent_pair")).toMatch(/close together/);
     expect(describeSiteSource("weird")).toBe("weird");
-  });
-
-  it("describes gene context", () => {
-    expect(describeGeneContext("intron", ["LOC_Os02g45510"])).toBe("In an intron of LOC_Os02g45510.");
-    expect(describeGeneContext("CDS", ["LOC_A"])).toBe("In the protein-coding part of LOC_A.");
-    expect(describeGeneContext("1kb_upstream", ["LOC_A", "LOC_B"])).toBe("Within about 1 kb upstream of LOC_A and LOC_B.");
-    expect(describeGeneContext("3kb_downstream", ["LOC_A", "LOC_B", "LOC_C"])).toBe("About 3 kb downstream of LOC_A, LOC_B and LOC_C.");
-    expect(describeGeneContext("five_prime_UTR", ["LOC_A"])).toBe("In the 5′ untranslated region (UTR) of LOC_A.");
-    expect(describeGeneContext("intergenic", [])).toBe("Between genes (not in or right next to a gene).");
-    expect(describeGeneContext("mystery", ["LOC_A"])).toBe("mystery: LOC_A.");
   });
 });
 

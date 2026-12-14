@@ -3,33 +3,6 @@
  "chrom": "Chr9",
  "features": [
   {
-   "endInWindow": 829,
-   "geneId": "LOC_Os09g33620",
-   "genomeEnd": 19854292,
-   "genomeStart": 19853293,
-   "startInWindow": 1,
-   "strand": "-",
-   "type": "1kb_downstream"
-  },
-  {
-   "endInWindow": 787,
-   "geneId": "LOC_Os09g33610",
-   "genomeEnd": 19854250,
-   "genomeStart": 19853251,
-   "startInWindow": 1,
-   "strand": "-",
-   "type": "3kb_upstream"
-  },
-  {
-   "endInWindow": 829,
-   "geneId": "LOC_Os09g33610",
-   "genomeEnd": 19854292,
-   "genomeStart": 19854251,
-   "startInWindow": 788,
-   "strand": "-",
-   "type": "4kb_upstream"
-  },
-  {
    "endInWindow": 1003,
    "geneId": "LOC_Os09g33620",
    "genomeEnd": 19854688,
