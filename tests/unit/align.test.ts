@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localAlign, DEFAULT_SCORING, toCigar, type Alignment, type Scoring } from "@/core/align";
+import { localAlign, DEFAULT_SCORING, MAX_ALIGN_CELLS, toCigar, type Alignment, type Scoring } from "@/core/align";
 import { reverseComplement } from "@/core/sequence";
 import { makeRng, mutate, randomDna, randomInt } from "../helpers/random-seq";
 
@@ -144,5 +144,57 @@ describe("localAlign", () => {
     const ms = performance.now() - t0;
     expect(a.queryEnd - a.queryStart).toBeGreaterThan(850);
     expect(ms).toBeLessThan(500);
+  });
+});
+
+describe("localAlign input guards", () => {
+  it("rejects matrices larger than MAX_ALIGN_CELLS with a RangeError before allocating", () => {
+    expect(MAX_ALIGN_CELLS).toBe(50_000_000);
+    // (10_000 + 1) * (5_000 + 1) = 50_015_001 cells
+    expect(() => localAlign("A".repeat(10_000), "A".repeat(5_000))).toThrow(RangeError);
+    expect(() => localAlign("A".repeat(10_000), "A".repeat(5_000))).toThrow(/too large/);
+  });
+  it.each([
+    ["match <= 0", { match: 0 }],
+    ["mismatch > 0", { mismatch: 1 }],
+    ["gapExtend < 0", { gapExtend: -1 }],
+    ["gapOpen < gapExtend", { gapOpen: 1, gapExtend: 2 }],
+    ["non-finite score", { match: Number.NaN }],
+  ] as const)("rejects invalid scoring (%s)", (_label, patch) => {
+    expect(() => localAlign("ACGT", "ACGT", { ...DEFAULT_SCORING, ...patch })).toThrow(RangeError);
+  });
+  it("accepts boundary scoring (mismatch 0, gapOpen === gapExtend === 0)", () => {
+    expect(localAlign("ACGT", "ACGT", { match: 1, mismatch: 0, gapOpen: 0, gapExtend: 0 }).score).toBe(4);
+  });
+});
+
+describe("localAlign left-normalizes indels in repeats", () => {
+  // Fixed random flanks around low-complexity cores seen near mPing sites (homopolymers, di/tri repeats, TSD-like).
+  const rng = makeRng(99);
+  const L = randomDna(60, rng), R = randomDna(60, rng);
+  const cores: Record<string, string> = {
+    homoA: "AAAAAAAA", homoT: "TTTTTTT", diAC: "ACACACACAC", diTA: "TATATATATA", triTAA: "TAATAATAA",
+    tsdTAA: "GCTAAGGCTAA", tsdTTA: "CATTACTTAG", mpingEdge: "GTTTAAGGCAGTTTAAT",
+  };
+  /** Leftmost start of the k-bp segment s[p..p+k) among equivalent placements (shift left while s[p-1] === s[p+k-1]). */
+  const leftmost = (s: string, p: number, k: number) => {
+    while (p > 0 && s[p - 1] === s[p + k - 1]) p--;
+    return p;
+  };
+  it.each(Object.entries(cores))("%s: 1-4 bp deletions and insertions at every offset", (_name, core) => {
+    const t = L + core + R;
+    for (let k = 1; k <= 4; k++)
+      for (let off = 0; off + k <= core.length; off++) {
+        const p = L.length + off;
+        const q = t.slice(0, p) + t.slice(p + k);
+        const pl = leftmost(t, p, k);
+        expect(localAlign(q, t).cigar, `del k=${k} off=${off}`).toBe(`${pl}M${k}D${q.length - pl}M`);
+        // repeat-unit expansion (duplicate the next k bases) and an unrelated insertion
+        for (const ins of [t.slice(p, p + k), "GACT".slice(0, k)]) {
+          const q2 = t.slice(0, p) + ins + t.slice(p);
+          const pl2 = leftmost(q2, p, k);
+          expect(localAlign(q2, t).cigar, `ins ${ins} off=${off}`).toBe(`${pl2}M${k}I${q2.length - pl2 - k}M`);
+        }
+      }
   });
 });

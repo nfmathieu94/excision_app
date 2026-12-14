@@ -25,6 +25,21 @@ export interface Alignment {
   ops: Op[]; cigar: string;
 }
 
+/** Largest DP matrix ((n+1)*(m+1) cells) localAlign accepts: 50 M cells = 50 MB of traceback bytes. */
+export const MAX_ALIGN_CELLS = 50_000_000;
+
+/** Throw RangeError unless match > 0, mismatch <= 0 and gapOpen >= gapExtend >= 0 (all finite). */
+export function validateScoring(s: Scoring): void {
+  const { match, mismatch, gapOpen, gapExtend } = s;
+  if (![match, mismatch, gapOpen, gapExtend].every(Number.isFinite))
+    throw new RangeError(`Scoring values must be finite numbers: ${JSON.stringify(s)}`);
+  if (!(match > 0)) throw new RangeError(`Scoring.match must be > 0 (got ${match})`);
+  if (!(mismatch <= 0)) throw new RangeError(`Scoring.mismatch must be <= 0 (got ${mismatch})`);
+  if (!(gapExtend >= 0)) throw new RangeError(`Scoring.gapExtend must be >= 0 (got ${gapExtend})`);
+  if (!(gapOpen >= gapExtend))
+    throw new RangeError(`Scoring.gapOpen must be >= gapExtend (got ${gapOpen} < ${gapExtend})`);
+}
+
 const NEG = -1e15;
 /** Traceback byte layout: bits 0-1 = H source (0 stop, 1 diag, 2 E, 3 F); bit 2 = E extends; bit 3 = F extends. */
 const H_DIAG = 1, H_E = 2, H_F = 3, H_MASK = 3, E_EXT = 4, F_EXT = 8;
@@ -40,14 +55,20 @@ function encode(s: string): Uint8Array {
 }
 
 export function localAlign(query: string, target: string, s: Scoring = DEFAULT_SCORING): Alignment {
+  validateScoring(s);
   const n = query.length, m = target.length, W = m + 1;
+  const cells = (n + 1) * W;
+  if (cells > MAX_ALIGN_CELLS)
+    throw new RangeError(
+      `Alignment too large: ${n} x ${m} needs ${cells} cells (limit ${MAX_ALIGN_CELLS}); trim the read or target.`,
+    );
   const q = encode(query), t = encode(target);
   const { match, mismatch, gapOpen, gapExtend } = s;
 
   // prevH/curH: H for rows i-1 and i. eCol[j]: E for column j at the most recent row (updated in place).
   let prevH = new Float64Array(W), curH = new Float64Array(W);
   const eCol = new Float64Array(W).fill(NEG);
-  const tb = new Uint8Array((n + 1) * W); // row 0 and column 0 stay 0 = stop
+  const tb = new Uint8Array(cells); // row 0 and column 0 stay 0 = stop
 
   let best = 0, bi = 0, bj = 0;
   for (let i = 1; i <= n; i++) {
