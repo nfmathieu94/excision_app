@@ -18,5 +18,7 @@ __pycache__/
 
 # Private derived data and outputs
 private/
+# ...but tests/private/ holds committed tests that only run where input/ exists
+!tests/private/
 results/
 logs/
