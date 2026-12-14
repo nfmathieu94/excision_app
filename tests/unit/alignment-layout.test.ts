@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localAlign, type Alignment } from "@/core/align";
-import { alignmentRows, junctionWindow, traceRangeForColumns, type LayoutAllele } from "@/core/alignmentLayout";
+import { alignmentRows, junctionTraceRange, junctionWindow, traceRangeForColumns, type LayoutAllele } from "@/core/alignmentLayout";
 
 // Allele: 10 bases, TSD at [4, 7), genome positions 101..110.
 const allele = (seq = "ACGTTAAGCA"): LayoutAllele => ({
@@ -75,6 +75,8 @@ describe("alignmentRows", () => {
     expect(covered.every((c) => c.kind === "match")).toBe(true);
     expect(layout.columns.filter((c) => c.inElement).map((c) => c.alleleIndex)).toEqual([10, 11, 12, 13]);
     expect(layout.columns.find((c) => c.alleleIndex === 10)!.gpos).toBeNull();
+    // Both TSD copies are marked: the left one (allele.tsd) and the one right after the element.
+    expect(layout.columns.filter((c) => c.inTsd).map((c) => c.alleleIndex)).toEqual([7, 8, 9, 14, 15, 16]);
   });
 });
 
@@ -97,6 +99,9 @@ describe("junctionWindow", () => {
     expect(junctionWindow(a, left, 60)).toEqual({ start: 237, end: 360 });
     // Nothing covers either boundary: left junction (TSD-centred).
     expect(junctionWindow(a, aln({ targetStart: 400, targetEnd: 600, ops: [] }), 60)).toEqual({ start: 237, end: 360 });
+    // Only the flank beyond the right boundary is aligned: show the right junction (nearest boundary).
+    expect(junctionWindow(a, aln({ targetStart: 750, targetEnd: 950, ops: [] }), 60)).toEqual({ start: 670, end: 790 });
+    expect(junctionWindow(a, aln({ targetStart: 0, targetEnd: 280, ops: [] }), 60)).toEqual({ start: 237, end: 360 });
   });
 });
 
@@ -112,5 +117,34 @@ describe("traceRangeForColumns", () => {
     const originalIndex = Array.from({ length: 10 }, (_, k) => 50 - k);
     expect(traceRangeForColumns(layout.columns, originalIndex, (c) => c.inTsd)).toEqual({ start: 44, end: 47 });
     expect(traceRangeForColumns(layout.columns, originalIndex, () => false)).toBeNull();
+  });
+});
+
+describe("junctionTraceRange", () => {
+  const big = (): LayoutAllele => {
+    const seq = "ACGTACGTACGTAAACGTACGTACGT"; // 26 bases, TSD at [12, 15)
+    return { seq, gpos: Array.from(seq, (_, i) => 1 + i), tsd: { start: 12, end: 15 } };
+  };
+  const identity = Array.from({ length: 40 }, (_, k) => k);
+
+  it("covers the TSD read bases plus pad bases each side", () => {
+    const a = big();
+    const layout = alignmentRows(aln({ queryStart: 0, queryEnd: 26, targetStart: 0, targetEnd: 26, ops: Array(26).fill("M") }), { seq: a.seq }, a, { start: 0, end: 26 });
+    expect(junctionTraceRange(layout.columns, identity, 2)).toEqual({ start: 10, end: 17 });
+  });
+
+  it("reaches past a deletion that removes the TSD and its neighbours", () => {
+    const a = big();
+    // read lacks allele [9, 18): 9 M, 9 D, 8 M
+    const ops = [...Array(9).fill("M"), ...Array(9).fill("D"), ...Array(8).fill("M")];
+    const read = a.seq.slice(0, 9) + a.seq.slice(18);
+    const layout = alignmentRows(aln({ queryStart: 0, queryEnd: 17, targetStart: 0, targetEnd: 26, ops }), { seq: read }, a, { start: 0, end: 26 });
+    expect(junctionTraceRange(layout.columns, identity, 2)).toEqual({ start: 7, end: 11 });
+  });
+
+  it("is null when the read does not reach the TSD", () => {
+    const a = big();
+    const layout = alignmentRows(aln({ queryStart: 0, queryEnd: 8, targetStart: 0, targetEnd: 8, ops: Array(8).fill("M") }), { seq: a.seq.slice(0, 8) }, a, { start: 0, end: 26 });
+    expect(junctionTraceRange(layout.columns, identity, 2)).toBeNull();
   });
 });

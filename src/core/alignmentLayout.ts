@@ -7,6 +7,7 @@
 // - insertion: read base absent from the allele (allele cell "-"); kept only when its insertion point lies strictly
 //   inside the window (an insertion before the first or after the last window base is dropped);
 // - deletion: allele base absent from the read (read cell "-");
+// - inTsd marks both TSD copies on an inserted allele (allele.tsd and the copy right after the element).
 // - uncovered: allele base inside the window that the local alignment does not reach (read cell " ").
 import type { Alignment } from "./align";
 
@@ -50,11 +51,14 @@ export interface AlignmentLayout {
 type Win = { start: number; end: number };
 
 const inSpan = (k: number, s?: Win) => s !== undefined && k >= s.start && k < s.end;
+/** The TSD copy right after the element (inserted alleles only); same length as the left copy. */
+const rightTsd = (a: LayoutAllele): Win | undefined =>
+  a.element ? { start: a.element.end, end: a.element.end + (a.tsd.end - a.tsd.start) } : undefined;
 
 function alleleColumn(a: LayoutAllele, j: number, kind: ColumnKind, read: string, readIndex: number | null, sec: number | null): AlignmentColumn {
   return {
     kind, allele: a.seq[j] ?? "N", read, alleleIndex: j, readIndex, gpos: a.gpos[j] ?? null,
-    inTsd: inSpan(j, a.tsd), inElement: inSpan(j, a.element), secondary: sec,
+    inTsd: inSpan(j, a.tsd) || inSpan(j, rightTsd(a)), inElement: inSpan(j, a.element), secondary: sec,
   };
 }
 
@@ -97,7 +101,8 @@ export function alignmentRows(aln: Alignment, read: LayoutRead, allele: LayoutAl
 
 /**
  * Allele window of ±flank bases around the junction. Empty allele (no element): around the TSD. Inserted allele:
- * around the left junction (TSD + element start), unless the alignment covers only the right element boundary.
+ * around the left junction (TSD + element start) when the alignment crosses it, else the right boundary when the
+ * alignment crosses that, else whichever boundary is nearer the aligned stretch.
  */
 export function junctionWindow(allele: LayoutAllele, aln: Alignment | null, flank: number): Win {
   const L = allele.seq.length;
@@ -106,8 +111,12 @@ export function junctionWindow(allele: LayoutAllele, aln: Alignment | null, flan
   const el = allele.element;
   if (!el || !aln) return left;
   const covers = (b: number) => aln.targetStart < b && aln.targetEnd > b;
-  if (!covers(el.start) && covers(el.end)) return clamp(el.end - flank, el.end + flank);
-  return left;
+  const right = clamp(el.end - flank, el.end + flank);
+  if (covers(el.start)) return left;
+  if (covers(el.end)) return right;
+  // Neither boundary is crossed: the boundary nearer the aligned stretch (ties → left).
+  const dist = (b: number) => (b <= aln.targetStart ? aln.targetStart - b : b >= aln.targetEnd ? b - aln.targetEnd : 0);
+  return dist(el.end) < dist(el.start) ? right : left;
 }
 
 /** Trace base range (0-based half-open, forward trace) spanned by the read bases of the selected columns. */
@@ -125,4 +134,34 @@ export function traceRangeForColumns(
     hi = Math.max(hi, t);
   }
   return lo <= hi ? { start: lo, end: hi + 1 } : null;
+}
+
+/**
+ * Trace base range of the read at the junction: read bases aligned within the TSD plus up to `pad` read bases on
+ * each side, walking past deletion columns (so a deletion that removes the TSD still highlights the bases that
+ * flank the gap). Null when the read does not reach the TSD (no read base in it and none on one of its sides).
+ */
+export function junctionTraceRange(
+  columns: AlignmentColumn[],
+  originalIndex: number[],
+  pad: number,
+): { start: number; end: number } | null {
+  const tsd = columns.flatMap((c, k) => (c.inTsd ? [k] : []));
+  if (!tsd.length) return null;
+  const first = tsd[0]!, last = tsd[tsd.length - 1]!;
+  const pick = new Set<AlignmentColumn>();
+  const walk = (from: number, step: 1 | -1) => {
+    let found = 0;
+    for (let k = from; k >= 0 && k < columns.length && found < pad; k += step) {
+      const c = columns[k]!;
+      if (c.kind === "uncovered") break;
+      if (c.readIndex !== null) { pick.add(c); found++; }
+    }
+    return found;
+  };
+  const inside = columns.slice(first, last + 1).filter((c) => c.readIndex !== null);
+  inside.forEach((c) => pick.add(c));
+  const left = walk(first - 1, -1), right = walk(last + 1, 1);
+  if (!inside.length && (left === 0 || right === 0)) return null;
+  return traceRangeForColumns(columns, originalIndex, (c) => pick.has(c));
 }
