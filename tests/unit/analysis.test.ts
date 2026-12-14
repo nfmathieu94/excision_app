@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildExpectedAlleles, donorForEntry } from "@/core/alleles";
-import { analyzeRead, type AnalysisResult } from "@/core/analysis";
+import { analyzeRead } from "@/core/analysis";
 import { IndexSchema, LocusSchema, MpingSchema, type IndexEntry, type Locus } from "@/core/schema";
 import { reverseComplement } from "@/core/sequence";
 import { synthesizeTrace } from "@/core/synthetic";
@@ -46,15 +46,10 @@ const entry: IndexEntry = {
   siteGenes: [],
 };
 
-function ok(r: AnalysisResult | { error: string }): AnalysisResult {
-  if ("error" in r) throw new Error(`unexpected error: ${r.error}`);
-  return r;
-}
-
 describe("analyzeRead — synthetic locus", () => {
   it("a read of the empty allele aligns best to the empty allele, forward", () => {
     const read = SEQ.slice(20, 280);
-    const r = ok(analyzeRead({ trace: synthesizeTrace(read), locus, entry, mping: MPING }));
+    const r = analyzeRead({ trace: synthesizeTrace(read), locus, entry, mping: MPING });
     expect(r.donor).toBe("HEG4");
     expect(r.trim).toEqual({ start: 0, end: read.length });
     const best = r.candidates[0]!;
@@ -69,7 +64,7 @@ describe("analyzeRead — synthetic locus", () => {
 
   it("a reverse-complement read aligns best to the empty allele in reverse orientation", () => {
     const read = reverseComplement(SEQ.slice(20, 280));
-    const r = ok(analyzeRead({ trace: synthesizeTrace(read), locus, entry, mping: MPING }));
+    const r = analyzeRead({ trace: synthesizeTrace(read), locus, entry, mping: MPING });
     expect(r.candidates[0]!.kind).toBe("empty");
     expect(r.candidates[0]!.orientation).toBe("reverse");
     expect(r.reads.reverse.seq).toBe(SEQ.slice(20, 280));
@@ -78,7 +73,7 @@ describe("analyzeRead — synthetic locus", () => {
   it("a read across the mPing junction aligns best to an inserted allele", () => {
     const inserted = LEFT + "TAA" + MPING + "TAA" + RIGHT;
     const read = inserted.slice(60, 360); // left flank + TSD + start of mPing
-    const r = ok(analyzeRead({ trace: synthesizeTrace(read), locus, entry, mping: MPING }));
+    const r = analyzeRead({ trace: synthesizeTrace(read), locus, entry, mping: MPING });
     const best = r.candidates[0]!;
     expect(best.kind).toBe("inserted");
     expect(best.insertedIndex).toBe(0); // mPing (+)
@@ -88,17 +83,19 @@ describe("analyzeRead — synthetic locus", () => {
 
   it("uses an explicit trim instead of Mott trimming", () => {
     const read = SEQ.slice(20, 280);
-    const r = ok(analyzeRead({ trace: synthesizeTrace(read), locus, entry, mping: MPING, trim: { start: 10, end: 110 } }));
+    const r = analyzeRead({ trace: synthesizeTrace(read), locus, entry, mping: MPING, trim: { start: 10, end: 110 } });
     expect(r.trim).toEqual({ start: 10, end: 110 });
     expect(r.reads.forward.seq).toBe(read.slice(10, 110));
   });
 
-  it("reports an empty read after trimming as an error", () => {
+  it("an empty read after trimming is inconclusive", () => {
     const r = analyzeRead({ trace: synthesizeTrace(SEQ.slice(0, 50), { qual: 5 }), locus, entry, mping: MPING });
-    expect(r).toEqual({ error: expect.stringMatching(/no usable bases/i) });
+    expect(r.call).toBe("inconclusive");
+    expect(r.reasons[0]).toMatch(/^Only 0 bases are good enough/);
+    expect(r.candidates).toEqual([]);
   });
 
-  it("an unsupported locus returns an instructor-review error", () => {
+  it("an unsupported locus is inconclusive with an instructor-review reason", () => {
     const bad = LocusSchema.parse({
       ...locus,
       geometry: "unsupported",
@@ -106,8 +103,8 @@ describe("analyzeRead — synthetic locus", () => {
       targetLength: 9,
     });
     const r = analyzeRead({ trace: synthesizeTrace(SEQ.slice(20, 280)), locus: bad, entry, mping: MPING });
-    expect("error" in r).toBe(true);
-    if ("error" in r) expect(r.error).toMatch(/^This site needs instructor review: /);
+    expect(r.call).toBe("inconclusive");
+    expect(r.reasons[0]).toMatch(/^This site needs instructor review: /);
   });
 });
 
@@ -131,10 +128,10 @@ describe("analyzeRead — real locus", () => {
     const alleles = buildExpectedAlleles(l, e.population, donorForEntry(e.donorParents, e.parentHeg4), mping);
     const { start } = alleles.empty.tsd;
     const read = mutate(alleles.empty.seq.slice(start - 300, start + 300), 0.01, makeRng(7));
-    const r = ok(analyzeRead({ trace: synthesizeTrace(read), locus: l, entry: e, mping }));
+    const r = analyzeRead({ trace: synthesizeTrace(read), locus: l, entry: e, mping });
     expect(r.candidates[0]!.kind).toBe("empty");
     expect(r.candidates[0]!.orientation).toBe("forward");
-    expect(r.alleles.applied.length).toBeGreaterThan(0);
+    expect(r.alleles!.applied.length).toBeGreaterThan(0);
     // Inserted alleles share only one flank with the read, so they must score clearly lower.
     const bestInserted = r.candidates.find((c) => c.kind === "inserted")!;
     expect(r.candidates[0]!.alignment.score - bestInserted.alignment.score).toBeGreaterThan(200);

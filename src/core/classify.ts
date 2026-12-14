@@ -1,0 +1,346 @@
+// Footprint classifier: one Sanger read vs the donor parent's expected alleles at an mPing site.
+//
+// Pipeline: trim → read in both orientations (or the forced one) → local alignment to the empty allele and every
+// mPing-inserted allele → the best-scoring candidate decides the allele kind → footprint events in the event
+// window → guards. `tentativeCall` is what the evidence suggests ignoring the guards; `call` is "inconclusive"
+// whenever any guard fires, and `reasons` explains each guard in plain language (students compare their own call
+// with both). `notes` carry caveats that do not block a call.
+//
+// Windows are allele indices (0-based, half-open) around the empty allele's TSD copy (see settings.ts).
+// Guards (empty-allele path):
+// - score margin over the best alignment to the other allele kind;
+// - anchor: alignment covers [tsd.start − minAnchor, tsd.end + minAnchor);
+// - a masked (known) parental variant within TSD ± JUNCTION_VARIANT_PAD → cannot judge the junction;
+// - quality window TSD ± qualityFlank: min Phred, max secondary-peak ratio, no N. When the read has no base aligned
+//   to the window (a deletion removes all of it) the read bases flanking the gap are inspected instead;
+// - every reported event: its read bases (for a deletion, the bases on either side of the gap) pass the same
+//   quality / secondary-peak / N checks, so an event far from the TSD is never called on a bad base;
+// - flank identity: alignment columns outside the event window.
+// Events overlapping a masked parental variant are labelled knownVariant and excluded from the call.
+// Unchanged insertion: the alignment crosses an element boundary with ≥ minAnchor on both sides (rice flank and
+// mPing), plus score margin, quality at the crossed junction(s) and whole-alignment identity.
+import type { Trace } from "./abif";
+import { AlleleBuildError, buildExpectedAlleles, donorForEntry, type Allele, type ExpectedAlleles, type MaskedVariant } from "./alleles";
+import { localAlign, type Alignment } from "./align";
+import { extractEvents, readIntervalForTarget, signatureIsApproximate, toSignature, type FootprintEvent, type Window } from "./events";
+import type { IndexEntry, Locus } from "./schema";
+import { orientRead, type OrientedRead } from "./sequence";
+import { DEFAULT_SETTINGS, type AnalysisSettings } from "./settings";
+import { mottTrim } from "./trim";
+
+export type CallType =
+  | "precise_excision"
+  | "insertion_footprint"
+  | "deletion_footprint"
+  | "complex_footprint"
+  | "unchanged_insertion"
+  | "inconclusive";
+
+export type Orientation = OrientedRead["orientation"];
+
+export interface Candidate {
+  kind: Allele["kind"];
+  /** Index into `alleles.inserted` (inserted candidates only). */
+  insertedIndex?: number;
+  label: string;
+  orientation: Orientation;
+  alignment: Alignment;
+}
+
+export interface CallMetrics {
+  trimmedLength: number;
+  /** Best score − best score against the other allele kind. */
+  scoreMargin: number;
+  /** Identity of alignment columns outside the event window (whole alignment for unchanged insertions). */
+  flankIdentity: number;
+  /** Lowest quality in the junction quality window (or the gap flanks when the window is deleted); null when the
+   *  alignment does not reach the window at all. */
+  minJunctionQ: number | null;
+  maxJunctionSecondary: number | null;
+}
+
+export interface CallResult {
+  call: CallType;
+  tentativeCall: CallType;
+  /** Why the call is inconclusive (empty when `call === tentativeCall`). Plain language. */
+  reasons: string[];
+  /** Caveats that do not block the call. */
+  notes: string[];
+  /** Footprint events used for the call (known parental variants excluded). */
+  events: FootprintEvent[];
+  /** Differences at known parental variant positions (knownVariant: true); ignored by the call. */
+  knownVariantEvents: FootprintEvent[];
+  /** Pipeline notation of `events` ("Perfect" when none; "" when no empty-allele call was made). */
+  signature: string;
+  donor: string | null;
+  alleles: ExpectedAlleles | null;
+  trim: { start: number; end: number };
+  reads: { forward: OrientedRead; reverse: OrientedRead };
+  /** Every aligned orientation × allele pair, best score first (stable: forward before reverse, empty first). */
+  candidates: Candidate[];
+  best: Candidate | null;
+  metrics: CallMetrics;
+}
+
+export interface ClassifyOptions {
+  /** 0-based half-open base range of the forward trace; Mott trimming is used when omitted. */
+  trim?: { start: number; end: number };
+  /** Align only this orientation (the student's "flip orientation" troubleshooting tool). */
+  forceOrientation?: Orientation;
+}
+
+/** A masked variant this close (bp) to the TSD makes the junction unjudgeable. */
+export const JUNCTION_VARIANT_PAD = 3;
+/** Read bases inspected on each side of a gap when no read base aligns to the quality window. */
+export const GAP_FLANK_BASES = 5;
+
+type Span = { start: number; end: number };
+interface QualitySummary { minQ: number; maxSec: number; hasN: boolean }
+
+function summarize(read: OrientedRead, r: Span): QualitySummary {
+  const s = Math.max(0, r.start), e = Math.min(read.seq.length, r.end);
+  if (e <= s) return { minQ: 0, maxSec: 1, hasN: false };
+  let minQ = Infinity, maxSec = 0, hasN = false;
+  for (let k = s; k < e; k++) {
+    minQ = Math.min(minQ, read.quals[k] ?? 0);
+    maxSec = Math.max(maxSec, read.secondary[k] ?? 1);
+    if (read.seq[k] === "N") hasN = true;
+  }
+  return { minQ, maxSec, hasN };
+}
+
+const merge = (a: QualitySummary | null, b: QualitySummary | null): QualitySummary | null =>
+  !a ? b : !b ? a : { minQ: Math.min(a.minQ, b.minQ), maxSec: Math.max(a.maxSec, b.maxSec), hasN: a.hasN || b.hasN };
+
+/**
+ * Quality of the read bases aligned to allele window `win`; the gap flanks when the window is wholly deleted; null
+ * when the alignment does not reach the window (the anchor guard reports that case).
+ */
+function windowQuality(read: OrientedRead, aln: Alignment, win: Window): QualitySummary | null {
+  if (win.end <= aln.targetStart || win.start >= aln.targetEnd) return null;
+  const r = readIntervalForTarget(aln, win);
+  if (r.end > r.start) return summarize(read, r);
+  return summarize(read, { start: r.start - GAP_FLANK_BASES, end: r.start + GAP_FLANK_BASES });
+}
+
+/** Read bases that support an event: inserted/substituted bases, or the two bases flanking a deletion gap. */
+const eventReadSpan = (e: FootprintEvent): Span => {
+  const rs = e.readStart ?? 0;
+  return e.type === "D" ? { start: rs - 1, end: rs + 1 } : { start: rs, end: e.readEnd ?? rs + 1 };
+};
+
+/** Fraction of alignment columns outside `excl` that are matches (N in the read counts as a match). */
+function columnIdentity(aln: Alignment, read: string, ref: string, excl: Window | null): number {
+  let i = aln.queryStart, j = aln.targetStart, cols = 0, same = 0;
+  for (const op of aln.ops) {
+    if (!excl || j < excl.start || j >= excl.end) {
+      cols++;
+      if (op === "M" && (read[i] === ref[j] || read[i] === "N")) same++;
+    }
+    if (op === "M") { i++; j++; } else if (op === "I") i++; else j++;
+  }
+  return cols ? same / cols : 0;
+}
+
+const spans = (aln: Alignment, lo: number, hi: number, anchor: number) =>
+  aln.targetStart <= lo - anchor && aln.targetEnd >= hi + anchor;
+
+/** Allele indices covered by a masked variant's REF (`expand`: widened across the repeat an indel can slide in). */
+function variantSpan(v: MaskedVariant, a: Allele, expand: boolean): Span | null {
+  const last = v.pos + v.ref.length - 1;
+  let s = -1, e = -1;
+  a.gpos.forEach((g, k) => {
+    if (g != null && g >= v.pos && g <= last) { if (s < 0) s = k; e = k + 1; }
+  });
+  if (s < 0) return null;
+  if (expand) {
+    const d = Math.max(0, ...v.alts.map((alt) => (alt === "*" ? v.ref.length : Math.abs(alt.length - v.ref.length))));
+    if (d > 0) {
+      while (s > 0 && s - 1 + d < a.seq.length && a.seq[s - 1] === a.seq[s - 1 + d]) s--;
+      while (e < a.seq.length && e - d >= 0 && a.seq[e] === a.seq[e - d]) e++;
+    }
+  }
+  return { start: s, end: e };
+}
+
+const eventOverlaps = (ev: FootprintEvent, sp: Span) =>
+  ev.type === "I" ? ev.alleleStart >= sp.start && ev.alleleStart <= sp.end
+                  : ev.alleleStart < sp.end && ev.alleleStart + ev.length > sp.start;
+
+function typeFromEvents(ev: FootprintEvent[]): CallType {
+  if (!ev.length) return "precise_excision";
+  if (ev.every((e) => e.type === "I")) return "insertion_footprint";
+  if (ev.every((e) => e.type === "D")) return "deletion_footprint";
+  return "complex_footprint";
+}
+
+function describeEvent(e: FootprintEvent, a: Allele): string {
+  const at = e.gposOffset === 0 ? `position ${e.genomicPos}` : `the base ${e.gposOffset} bp past position ${e.genomicPos}`;
+  if (e.type === "D") return `${e.length}-bp deletion at ${at}`;
+  if (e.type === "I") return `insertion of ${e.seq} after ${at}`;
+  return `substitution ${a.seq[e.alleleStart]}→${e.seq} at ${at}`;
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+function qualityReasons(q: QualitySummary | null, where: string, s: AnalysisSettings): string[] {
+  const out: string[] = [];
+  if (!q) return out;
+  if (q.minQ < s.minJunctionQ)
+    out.push(`Some bases ${where} have low quality (lowest Q${q.minQ}; need Q${s.minJunctionQ}), so differences there may be basecalling errors.`);
+  if (q.maxSec > s.maxSecondaryRatio)
+    out.push(`Overlapping peaks ${where} (second peak ${pct(q.maxSec)} as tall as the main one; limit ${pct(s.maxSecondaryRatio)}) suggest a mixed sample or two different alleles.`);
+  if (q.hasN) out.push(`The basecaller could not decide some bases (N) ${where}.`);
+  return out;
+}
+
+const NO_METRICS = (trimmedLength: number): CallMetrics =>
+  ({ trimmedLength, scoreMargin: 0, flankIdentity: 0, minJunctionQ: null, maxJunctionSecondary: null });
+
+function baseResult(trace: Trace, trim: Span): CallResult {
+  const t = { start: trim.start, end: trim.end };
+  return {
+    call: "inconclusive", tentativeCall: "inconclusive", reasons: [], notes: [], events: [], knownVariantEvents: [],
+    signature: "", donor: null, alleles: null, trim: t,
+    reads: { forward: orientRead(trace, t, "forward"), reverse: orientRead(trace, t, "reverse") },
+    candidates: [], best: null, metrics: NO_METRICS(Math.max(0, t.end - t.start)),
+  };
+}
+
+export function classifyRead(
+  trace: Trace,
+  alleles: ExpectedAlleles,
+  s: AnalysisSettings = DEFAULT_SETTINGS,
+  opts: ClassifyOptions = {},
+): CallResult {
+  const trim = opts.trim ?? mottTrim(trace.quals, s.trimCutoff);
+  const base = { ...baseResult(trace, trim), donor: alleles.parent, alleles };
+  const { reads } = base;
+  const n = reads.forward.seq.length;
+  if (n < s.minReadLength)
+    return { ...base, metrics: NO_METRICS(n),
+      reasons: [`Only ${n} bases are good enough to use after trimming the low-quality ends (need at least ${s.minReadLength}).`] };
+
+  const targets: { allele: Allele; insertedIndex?: number }[] = [
+    { allele: alleles.empty },
+    ...alleles.inserted.map((allele, insertedIndex) => ({ allele, insertedIndex })),
+  ];
+  const orientations: Orientation[] = opts.forceOrientation ? [opts.forceOrientation] : ["forward", "reverse"];
+  const candidates: Candidate[] = [];
+  for (const o of orientations)
+    for (const { allele, insertedIndex } of targets)
+      candidates.push({
+        kind: allele.kind,
+        ...(insertedIndex === undefined ? {} : { insertedIndex }),
+        label: allele.label,
+        orientation: o,
+        alignment: localAlign(reads[o].seq, allele.seq, s.scoring),
+      });
+  candidates.sort((a, b) => b.alignment.score - a.alignment.score); // stable
+
+  const best = candidates[0]!;
+  const allele = best.kind === "empty" ? alleles.empty : alleles.inserted[best.insertedIndex!]!;
+  const read = reads[best.orientation];
+  const aln = best.alignment;
+  const rival = candidates.find((c) => c.kind !== best.kind);
+  const scoreMargin = aln.score - (rival?.alignment.score ?? 0);
+  const reasons: string[] = [];
+  const notes: string[] = [...allele.warnings];
+  if (scoreMargin < s.minAlleleScoreMargin)
+    reasons.push(`The read matches the empty site and the mPing-containing version about equally well (score difference ${scoreMargin}; need ${s.minAlleleScoreMargin}), so it cannot tell them apart.`);
+
+  if (best.kind === "inserted") {
+    const el = allele.element!;
+    const crossed = [el.start, el.end].filter((b) => spans(aln, b, b, s.minAnchor));
+    if (!crossed.length)
+      reasons.push(`The read does not extend at least ${s.minAnchor} bp into both the rice DNA and mPing at either end of the element.`);
+    const junctions = crossed.length ? crossed : [el.start, el.end];
+    const q = junctions
+      .map((b) => windowQuality(read, aln, { start: b - s.qualityFlank, end: b + s.qualityFlank }))
+      .reduce(merge, null);
+    reasons.push(...qualityReasons(q, "where the read crosses into mPing", s));
+    const fid = columnIdentity(aln, read.seq, allele.seq, null);
+    if (fid < s.minFlankIdentity)
+      reasons.push(`The read matches the expected sequence only ${(fid * 100).toFixed(1)}% (need ${s.minFlankIdentity * 100}%), so it may come from a different place or be poor overall.`);
+    return { ...base, call: reasons.length ? "inconclusive" : "unchanged_insertion", tentativeCall: "unchanged_insertion",
+      reasons, notes, candidates, best,
+      metrics: { trimmedLength: n, scoreMargin, flankIdentity: fid, minJunctionQ: q?.minQ ?? null, maxJunctionSecondary: q?.maxSec ?? null } };
+  }
+
+  const { tsd } = allele;
+  const L = allele.seq.length;
+  const eventWin = { start: Math.max(0, tsd.start - s.eventFlank), end: Math.min(L, tsd.end + s.eventFlank) };
+  const qualWin = { start: Math.max(0, tsd.start - s.qualityFlank), end: Math.min(L, tsd.end + s.qualityFlank) };
+
+  if (!spans(aln, tsd.start, tsd.end, s.minAnchor))
+    reasons.push(`The read does not extend at least ${s.minAnchor} bp past both sides of the excision site, so a change near the edge could be missed.`);
+
+  const junction = { start: tsd.start - JUNCTION_VARIANT_PAD, end: tsd.end + JUNCTION_VARIANT_PAD };
+  const atJunction = alleles.masked.some((v) => {
+    const sp = variantSpan(v, allele, false);
+    return sp !== null && sp.start < junction.end && sp.end > junction.start;
+  });
+  if (atJunction)
+    reasons.push("A known difference between the parents sits right at the excision site, so the footprint cannot be judged automatically.");
+
+  const all = extractEvents(aln, read.seq, allele, eventWin);
+  const maskedSpans = alleles.masked.map((v) => variantSpan(v, allele, true)).filter((x): x is Span => x !== null);
+  const isKnown = (e: FootprintEvent) => maskedSpans.some((sp) => eventOverlaps(e, sp));
+  const knownVariantEvents = all.filter(isKnown).map((e) => ({ ...e, knownVariant: true }));
+  const events = all.filter((e) => !isKnown(e));
+
+  const q = windowQuality(read, aln, qualWin);
+  reasons.push(...qualityReasons(q, "near the excision site", s));
+  for (const e of events) {
+    const eq = summarize(read, eventReadSpan(e));
+    const what = describeEvent(e, allele);
+    if (eq.minQ < s.minJunctionQ)
+      reasons.push(`The ${what} sits on low-quality bases (Q${eq.minQ}; need Q${s.minJunctionQ}), so it may be a basecalling error.`);
+    if (eq.maxSec > s.maxSecondaryRatio)
+      reasons.push(`The ${what} sits on overlapping peaks (second peak ${pct(eq.maxSec)} as tall as the main one), which suggests a mixed sample.`);
+    if (eq.hasN) reasons.push(`The ${what} includes bases the basecaller could not decide (N).`);
+  }
+
+  const fid = columnIdentity(aln, read.seq, allele.seq, eventWin);
+  if (fid < s.minFlankIdentity)
+    reasons.push(`Away from the excision site the read matches the expected sequence only ${(fid * 100).toFixed(1)}% (need ${s.minFlankIdentity * 100}%), so it may come from a different place or be poor overall.`);
+
+  if (knownVariantEvents.length)
+    notes.push(`${knownVariantEvents.length} difference(s) at known parental variant positions were not counted as footprints.`);
+  if (signatureIsApproximate(events))
+    notes.push("Part of this footprint falls on bases without a genome coordinate, so the written signature is approximate.");
+
+  const tentativeCall = typeFromEvents(events);
+  return {
+    ...base, call: reasons.length ? "inconclusive" : tentativeCall, tentativeCall, reasons, notes, events,
+    knownVariantEvents, signature: toSignature(events), candidates, best,
+    metrics: { trimmedLength: n, scoreMargin, flankIdentity: fid, minJunctionQ: q?.minQ ?? null, maxJunctionSecondary: q?.maxSec ?? null },
+  };
+}
+
+export interface ClassifyEntryInput extends ClassifyOptions {
+  trace: Trace;
+  locus: Locus;
+  entry: IndexEntry;
+  mping: string;
+  settings?: AnalysisSettings;
+}
+
+/** donorForEntry + buildExpectedAlleles + classifyRead; a site whose alleles cannot be built needs an instructor. */
+export function classifyEntry(input: ClassifyEntryInput): CallResult {
+  const { trace, locus, entry, mping, settings = DEFAULT_SETTINGS } = input;
+  const donor = donorForEntry(entry.donorParents, entry.parentHeg4);
+  let alleles: ExpectedAlleles;
+  try {
+    alleles = buildExpectedAlleles(locus, entry.population, donor, mping);
+  } catch (e) {
+    if (!(e instanceof AlleleBuildError)) throw e;
+    const trim = input.trim ?? mottTrim(trace.quals, settings.trimCutoff);
+    return { ...baseResult(trace, trim), donor, reasons: [`This site needs instructor review: ${e.message}`] };
+  }
+  const opts: ClassifyOptions = {
+    ...(input.trim ? { trim: input.trim } : {}),
+    ...(input.forceOrientation ? { forceOrientation: input.forceOrientation } : {}),
+  };
+  return classifyRead(trace, alleles, settings, opts);
+}
