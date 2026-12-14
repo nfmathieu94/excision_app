@@ -42,6 +42,8 @@ describe("concordance helpers", () => {
       ["The read stops matching the expected sequence 12 bp from the excision site; there may be a change there the app cannot describe.", "unaligned tail"],
       ["A known difference between the parents sits right at the excision site, so the footprint cannot be judged automatically.", "variant"],
       ["This change overlaps a place where the two parent strains already differ, so the app can't tell a footprint from the parental difference.", "variant"],
+      ["The read differs from the expected sequence exactly where this parent is listed as differing from the reference genome; the parental difference may not be real, so the footprint can't be judged automatically.", "variant"],
+      ["Because the read does not reach the excision site, it matches the empty site and the mPing-containing version about equally well (alignment score difference 0; need at least 20), so it cannot tell them apart.", "margin"],
       ["The only change is a single changed base (position 9, quality 40). mPing footprints are usually small insertions or deletions, so this could be a sequencing error or an unlisted difference between the parents.", "substitution-only"],
       ["A 1-bp change inside a run of 7 A's, 33 bp from the site, is a common sequencing slip; check the chromatogram before trusting it.", "homopolymer"],
       ["The 1-bp deletion at position 5 is 40 bp from the excision site and rests on bases with quality score 25 (need at least 30 this far from the site).", "far-event quality"],

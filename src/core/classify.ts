@@ -28,13 +28,21 @@
 //   (equivalentReadSpan), so normalization cannot slide an event off a bad base;
 // - mixed peaks at ≥ maxMixedPositions positions in the event window → inconclusive.
 // Events overlapping a masked parental variant are labelled knownVariant and excluded from the call.
+// Applied-variant guard (controller decision 2026-12-14, after the concordance run): a counted event overlapping, or
+// within APPLIED_VARIANT_PAD bp of, a parental variant APPLIED to the expected allele → inconclusive (the listed
+// parental difference may not be real in this RIL, so the expected allele may be wrong).
+// Reason order: when the alignment does not reach TSD ± minAnchor (or an element boundary), the coverage reason
+// comes first and the score-margin reason last, worded as a consequence of the coverage.
+// Positions in reasons/notes: a base without its own genome coordinate (gposOffset ≠ 0; on the empty allele these
+// are bases inserted by an applied parental variant) is written "the base k bp past position P, inside an inserted
+// parental sequence".
 // Unchanged insertion: the alignment crosses an element boundary with ≥ minAnchor on both sides (rice flank and
 // mPing), plus score margin, quality at the crossed junction(s) and whole-alignment identity.
 import type { Trace } from "./abif";
 import { AlleleBuildError, buildExpectedAlleles, donorForEntry, type Allele, type ExpectedAlleles, type MaskedVariant } from "./alleles";
 import { localAlign, type Alignment } from "./align";
 import { equivalentReadSpan, extractEvents, readIntervalForTarget, signatureIsApproximate, toSignature, type FootprintEvent, type Window } from "./events";
-import type { IndexEntry, Locus } from "./schema";
+import type { IndexEntry, Locus, ParentalVariant } from "./schema";
 import { orientRead, type OrientedRead } from "./sequence";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "./settings";
 import { mottTrim } from "./trim";
@@ -110,6 +118,9 @@ export const GAP_FLANK_BASES = 5;
 export const MAX_UNALIGNED_TAIL = 3;
 /** An event within this many read bases of either alignment end cannot be judged. */
 export const END_MARGIN_BASES = 5;
+/** A counted event with at most this many allele bases between it and an applied parental variant's allele span
+ *  makes the call inconclusive. */
+export const APPLIED_VARIANT_PAD = 1;
 
 type Span = { start: number; end: number };
 interface QualitySummary { minQ: number; maxSec: number; hasN: boolean }
@@ -189,6 +200,28 @@ function variantSpan(v: MaskedVariant, a: Allele, expand: boolean): Span | null 
   return { start: s, end: e };
 }
 
+/** Allele indices of an APPLIED variant: bases carrying its REF coordinates plus the ALT bases inserted after them
+ *  (null gpos); for an applied deletion, the surviving REF bases (the padding covers the junction). */
+function appliedSpan(v: ParentalVariant, a: Allele): Span | null {
+  const last = v.pos + v.ref.length - 1;
+  let s = -1, e = -1;
+  a.gpos.forEach((g, k) => {
+    if (g != null && g >= v.pos && g <= last && (s < 0 || k === e)) { if (s < 0) s = k; e = k + 1; }
+  });
+  if (s < 0) return null;
+  while (e < a.seq.length && a.gpos[e] == null) e++;
+  return { start: s, end: e };
+}
+
+/** Allele bases strictly between an event and a span (0 when they overlap or touch). An insertion is the point
+ *  before ev.alleleStart. */
+function gapBetween(ev: FootprintEvent, sp: Span): number {
+  const a = ev.alleleStart, b = ev.type === "I" ? ev.alleleStart : ev.alleleStart + ev.length;
+  if (b <= sp.start) return sp.start - b;
+  if (a >= sp.end) return a - sp.end;
+  return 0;
+}
+
 const eventOverlaps = (ev: FootprintEvent, sp: Span) =>
   ev.type === "I" ? ev.alleleStart >= sp.start && ev.alleleStart <= sp.end
                   : ev.alleleStart < sp.end && ev.alleleStart + ev.length > sp.start;
@@ -247,8 +280,12 @@ function typeFromEvents(ev: FootprintEvent[]): CallType {
   return "complex_footprint";
 }
 
+/** Where an event is, in words (see header: bases without their own genome coordinate). */
+const locate = (e: FootprintEvent) =>
+  e.gposOffset === 0 ? `position ${e.genomicPos}` : `the base ${e.gposOffset} bp past position ${e.genomicPos}, inside an inserted parental sequence`;
+
 function describeEvent(e: FootprintEvent, a: Allele): string {
-  const at = e.gposOffset === 0 ? `position ${e.genomicPos}` : `the base ${e.gposOffset} bp past position ${e.genomicPos}`;
+  const at = locate(e);
   if (e.type === "D") return `${e.length}-bp deletion at ${at}`;
   if (e.type === "I") return `insertion of ${e.seq} after ${at}`;
   return `substitution ${a.seq[e.alleleStart]}→${e.seq} at ${at}`;
@@ -319,14 +356,17 @@ export function classifyRead(
   const scoreMargin = aln.score - (rival?.alignment.score ?? 0);
   const reasons: string[] = [];
   const notes: string[] = [...allele.warnings];
-  if (scoreMargin < s.minAlleleScoreMargin)
-    reasons.push(`The read matches the empty site and the mPing-containing version about equally well (alignment score difference ${scoreMargin}; need at least ${s.minAlleleScoreMargin}), so it cannot tell them apart.`);
+  const lowMargin = scoreMargin < s.minAlleleScoreMargin;
+  const marginText = `matches the empty site and the mPing-containing version about equally well (alignment score difference ${scoreMargin}; need at least ${s.minAlleleScoreMargin}), so it cannot tell them apart`;
+  /** Coverage first: the margin reason follows a passed coverage check, or ends the list as its consequence. */
+  const marginReason = (covered: boolean) => (lowMargin ? [covered ? `The read ${marginText}.` : `Because the read does not reach the excision site, it ${marginText}.`] : []);
 
   if (best.kind === "inserted") {
     const el = allele.element!;
     const crossed = [el.start, el.end].filter((b) => spans(aln, b, b, s.minAnchor));
     if (!crossed.length)
       reasons.push(`The read does not extend at least ${s.minAnchor} bp into both the rice DNA and mPing at either end of the element.`);
+    else reasons.push(...marginReason(true));
     const junctions = crossed.length ? crossed : [el.start, el.end];
     const q = junctions
       .map((b) => windowReadSpan(aln, { start: b - s.qualityFlank, end: b + s.qualityFlank }))
@@ -336,6 +376,7 @@ export function classifyRead(
     const fid = columnIdentity(aln, read.seq, allele.seq, null);
     if (fid < s.minFlankIdentity)
       reasons.push(`The read matches the expected sequence only ${(fid * 100).toFixed(1)}% (need ${s.minFlankIdentity * 100}%), so it may come from a different place or be poor overall.`);
+    if (!crossed.length) reasons.push(...marginReason(false));
     return { ...base, call: reasons.length ? "inconclusive" : "unchanged_insertion", tentativeCall: "unchanged_insertion",
       reasons, notes, candidates, best,
       metrics: { trimmedLength: n, scoreMargin, flankIdentity: fid, minJunctionQ: q?.minQ ?? null, maxJunctionSecondary: q?.maxSec ?? null } };
@@ -346,8 +387,10 @@ export function classifyRead(
   const eventWin = { start: Math.max(0, tsd.start - s.eventFlank), end: Math.min(L, tsd.end + s.eventFlank) };
   const qualWin = { start: Math.max(0, tsd.start - s.qualityFlank), end: Math.min(L, tsd.end + s.qualityFlank) };
 
-  if (!spans(aln, tsd.start, tsd.end, s.minAnchor))
+  const covered = spans(aln, tsd.start, tsd.end, s.minAnchor);
+  if (!covered)
     reasons.push(`The read does not extend at least ${s.minAnchor} bp past both sides of the excision site, so a change near the edge could be missed.`);
+  else reasons.push(...marginReason(true));
 
   // Unaligned tails: the read goes on but stops matching before it is well past the event window.
   const tailR = read.seq.length - aln.queryEnd, tailL = aln.queryStart;
@@ -376,6 +419,12 @@ export function classifyRead(
   const hasIndel = nonVariant.some((e) => e.type !== "X");
   const uncountedEvents = hasIndel ? nonVariant.filter((e) => e.type === "X" && outsideWindow(e, qualWin)) : [];
   const events = nonVariant.filter((e) => !uncountedEvents.includes(e));
+  const appliedSpans = alleles.applied.flatMap((v) => {
+    const sp = appliedSpan(v, allele);
+    return sp && sp.start < eventWin.end && sp.end > eventWin.start ? [sp] : [];
+  });
+  if (events.some((e) => appliedSpans.some((sp) => gapBetween(e, sp) <= APPLIED_VARIANT_PAD)))
+    reasons.push("The read differs from the expected sequence exactly where this parent is listed as differing from the reference genome; the parental difference may not be real, so the footprint can't be judged automatically.");
 
   const qSpan = windowReadSpan(aln, qualWin);
   const q = qSpan ? summarize(read, qSpan) : null;
@@ -410,11 +459,10 @@ export function classifyRead(
 
   // Cautious policy: substitutions alone are weak evidence for an mPing footprint.
   if (events.length && events.every((e) => e.type === "X")) {
-    const pos = events.map((e) => e.genomicPos);
     const qs = events.map((e) => read.quals[e.readStart ?? 0] ?? 0);
     const lead = events.length === 1
-      ? `The only change is a single changed base (position ${pos[0]}, quality ${qs[0]}).`
-      : `The only changes are ${events.length} changed bases (positions ${pos.join(", ")}; qualities ${qs.join(", ")}).`;
+      ? `The only change is a single changed base (${locate(events[0]!)}, quality ${qs[0]}).`
+      : `The only changes are ${events.length} changed bases (positions ${events.map((e) => locate(e).replace(/^position /, "")).join(", ")}; qualities ${qs.join(", ")}).`;
     reasons.push(`${lead} mPing footprints are usually small insertions or deletions, so this could be a sequencing error or an unlisted difference between the parents.`);
   }
 
@@ -430,13 +478,14 @@ export function classifyRead(
   const fid = columnIdentity(aln, read.seq, allele.seq, eventWin);
   if (fid < s.minFlankIdentity)
     reasons.push(`Away from the excision site the read matches the expected sequence only ${(fid * 100).toFixed(1)}% (need ${s.minFlankIdentity * 100}%), so it may come from a different place or be poor overall.`);
+  if (!covered) reasons.push(...marginReason(false));
 
   if (knownVariantEvents.length)
     notes.push(knownVariantEvents.length === 1
       ? "1 difference sits where the two parent strains are already known to differ, so it was not counted as a footprint."
       : `${knownVariantEvents.length} differences sit where the two parent strains are already known to differ, so they were not counted as footprints.`);
   for (const e of uncountedEvents)
-    notes.push(`A single changed base ${distanceFromTsd(e, tsd)} bp from the site (position ${e.genomicPos}) was not counted; it may be an unlisted difference between the parents or a sequencing error.`);
+    notes.push(`A single changed base ${distanceFromTsd(e, tsd)} bp from the site (${locate(e)}) was not counted; it may be an unlisted difference between the parents or a sequencing error.`);
   if (signatureIsApproximate(events))
     notes.push("Part of this footprint falls on bases without a genome coordinate, so the written signature is approximate.");
 

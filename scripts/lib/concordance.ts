@@ -170,7 +170,7 @@ export function reasonCategory(r: string): (typeof REASON_CATEGORIES)[number] {
   if (/does not extend at least|too close to the end of the matching part/.test(r)) return "does not cover site";
   if (/stops matching the expected sequence/.test(r)) return "unaligned tail";
   if (/about equally well/.test(r)) return "margin";
-  if (/parents sits right at|parent strains already differ/.test(r)) return "variant";
+  if (/parents sits right at|parent strains already differ|listed as differing from the reference genome/.test(r)) return "variant";
   if (/^The only changes? (is|are)/.test(r)) return "substitution-only";
   if (/inside a run of \d+/.test(r)) return "homopolymer";
   if (/bp from the excision site and rests on bases/.test(r)) return "far-event quality";

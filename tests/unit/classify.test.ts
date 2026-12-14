@@ -464,7 +464,9 @@ describe("review: reason wording and de-duplication", () => {
     const e = l.a.empty.seq;
     const read = e.slice(TS - 300, TE + 11) + e.slice(TE + 13, TE + 302);
     const r = classifyRead(synthesizeTrace(read), l.a);
-    expect(r.call).toBe("deletion_footprint");
+    // Since the applied-variant guard (2026-12-14) this read, which lacks the parental insertion, is inconclusive.
+    expect(r.tentativeCall).toBe("deletion_footprint");
+    expect(r.call).toBe("inconclusive");
     expect(r.notes.some((n) => /approximate/.test(n))).toBe(true);
   });
 });
@@ -716,9 +718,7 @@ describe("classifyEntry — real Pop1 empty-window locus", () => {
 describe("concordance finding: notes on bases without a genome coordinate", () => {
   const ref = RIGHT[30]!;
   const v = mkLocus(LEFT, RIGHT, [{ pos: gposOf(TE + 30), ref, alts: [ref + "CGTAC"], parents: ["HEG4"], partial: false }]);
-  // OPEN BUG (reported, not yet fixed): classify.ts builds this note from e.genomicPos only. Turn it.fails back into
-  // it when fixed. The substitution-only reason ("positions …") has the same omission.
-  it.fails("an uncounted substitution on a variant-inserted base names its offset, not just the anchor", () => {
+  it("an uncounted substitution on a variant-inserted base names its offset, not just the anchor", () => {
     const k = TE + 33; // 3rd inserted base (anchor TE+30, gposOffset 3)
     const p = v.a.empty.seq.slice(TS - 300, TE + 305);
     const subbed = p.slice(0, k - R0) + (p[k - R0] === "G" ? "C" : "G") + p.slice(k - R0 + 1);
@@ -726,6 +726,67 @@ describe("concordance finding: notes on bases without a genome coordinate", () =
     const r = classifyRead(synthesizeTrace(read), v.a);
     expect(r.uncountedEvents).toHaveLength(1);
     expect(r.uncountedEvents[0]!.gposOffset).toBe(3);
-    expect(r.notes.join(" | ")).toMatch(new RegExp(`3 bp past position ${gposOf(TE + 30)}`));
+    expect(r.notes.join(" | ")).toMatch(new RegExp(`3 bp past position ${gposOf(TE + 30)}, inside an inserted parental sequence`));
+  });
+
+  it("the substitution-only reason also names the offset of a base without a genome coordinate", () => {
+    const k = TE + 33;
+    const p = v.a.empty.seq.slice(TS - 300, TE + 305);
+    const read = p.slice(0, k - R0) + (p[k - R0] === "G" ? "C" : "G") + p.slice(k - R0 + 1);
+    const r = classifyRead(synthesizeTrace(read), v.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(new RegExp(`The only change is a single changed base \\(the base 3 bp past position ${gposOf(TE + 30)}, inside an inserted parental sequence, quality 40\\)`));
+  });
+});
+
+// Controller decision 2026-12-14 (after the concordance run): a difference on or next to an APPLIED parental
+// variant means the expected allele may be wrong for this RIL (Pop3|B_94|Chr9:21287939: the read lacked A119's
+// listed insertions and carried an 18-bp footprint; the app called a +1 complex footprint).
+describe("applied-variant guard", () => {
+  const ref = RIGHT[8]!;
+  const INS = "CGTACGTTCA";
+  const av = mkLocus(LEFT, RIGHT, [{ pos: gposOf(TE + 8), ref, alts: [ref + INS], parents: ["HEG4"], partial: false }]);
+  const FOOT = "TTAGCATCCGATGCAGTC"; // 18 bp, inserted before allele index TS - 2
+  const APPLIED = /exactly where this parent is listed as differing from the reference genome/;
+
+  it("read lacking the applied insertion, with an 18-bp footprint → inconclusive", () => {
+    const p = av.seq.slice(TS - 300, TE + 300); // reference sequence: no parental insertion
+    const read = p.slice(0, TS - 2 - R0) + FOOT + p.slice(TS - 2 - R0);
+    const r = classifyRead(synthesizeTrace(read), av.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(APPLIED);
+    expect(r.reasons.filter((x) => APPLIED.test(x))).toHaveLength(1);
+  });
+
+  it("read carrying the applied insertion with the same footprint → insertion_footprint", () => {
+    const p = av.a.empty.seq.slice(TS - 300, TE + 300 + INS.length);
+    const read = p.slice(0, TS - 2 - R0) + FOOT + p.slice(TS - 2 - R0);
+    const r = classifyRead(synthesizeTrace(read), av.a);
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("insertion_footprint");
+    expect(r.events).toHaveLength(1);
+  });
+
+  it("a deletion ending 1 bp before the applied variant → inconclusive", () => {
+    const p = av.a.empty.seq.slice(TS - 300, TE + 300 + INS.length);
+    // delete allele [TE + 2, TE + 7): the variant's REF base is TE + 8, so one base (TE + 7) lies between them
+    const read = p.slice(0, TE + 2 - R0) + p.slice(TE + 7 - R0);
+    const r = classifyRead(synthesizeTrace(read), av.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(APPLIED);
+  });
+});
+
+// Controller decision 2026-12-14: coverage is the real problem when a read stops before the site, so its reason
+// comes first; the score-margin reason (a consequence) goes last and says so.
+describe("reason order when the read does not reach the site", () => {
+  it("coverage reason first; margin reason last and tied to coverage", () => {
+    const read = PRECISE.slice(0, TS - 40 - R0); // ends 40 bp before the TSD
+    const r = run(read);
+    expect(r.call).toBe("inconclusive");
+    expect(r.reasons[0]).toMatch(/does not extend at least 30 bp past both sides of the excision site/);
+    const m = r.reasons.findIndex((x) => /about equally well/.test(x));
+    expect(m).toBe(r.reasons.length - 1);
+    expect(r.reasons[m]).toMatch(/^Because the read does not reach the excision site/);
   });
 });
