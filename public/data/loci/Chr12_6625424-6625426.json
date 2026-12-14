@@ -1,0 +1,183 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr12",
+ "features": [
+  {
+   "endInWindow": 515,
+   "geneId": "LOC_Os12g12080",
+   "genomeEnd": 6625438,
+   "genomeStart": 6624709,
+   "startInWindow": 1,
+   "strand": "+",
+   "type": "1kb_downstream"
+  },
+  {
+   "endInWindow": 515,
+   "geneId": "LOC_Os12g12090",
+   "genomeEnd": 6625438,
+   "genomeStart": 6624709,
+   "startInWindow": 1,
+   "strand": "+",
+   "type": "1kb_upstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os12g12090",
+   "genomeEnd": 6626042,
+   "genomeStart": 6625439,
+   "startInWindow": 516,
+   "strand": "+",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 623,
+   "geneId": "LOC_Os12g12090",
+   "genomeEnd": 6625546,
+   "genomeStart": 6625439,
+   "startInWindow": 516,
+   "strand": "+",
+   "type": "five_prime_UTR"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os12g12090",
+   "genomeEnd": 6626042,
+   "genomeStart": 6625439,
+   "startInWindow": 516,
+   "strand": "+",
+   "type": "gene"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os12g12090",
+   "genomeEnd": 6626042,
+   "genomeStart": 6625439,
+   "startInWindow": 516,
+   "strand": "+",
+   "type": "mRNA"
+  },
+  {
+   "endInWindow": 887,
+   "geneId": "LOC_Os12g12090",
+   "genomeEnd": 6625810,
+   "genomeStart": 6625547,
+   "startInWindow": 624,
+   "strand": "+",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os12g12090",
+   "genomeEnd": 6626042,
+   "genomeStart": 6625811,
+   "startInWindow": 888,
+   "strand": "+",
+   "type": "three_prime_UTR"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr12:6625424-6625426",
+ "sequence": "CAAAAACTCAAAATCCTTTATATTATGGGATGGAGGGAGTATACGGTGGTGTTTCGATCTAGGGACTTAACTTTAGTCTCTGTATTTCGACACTAATTTCGAGTATTAAATATAGACTACTTACAGAACTAATTACATAAATGAAAGCTAATTTGCGAGACAAATTTTTTAAGCCTAATTAATCCATAATTAGAGAATATTTACTGTAGCATCACATAGGCTAATCATAAATTAATTAGACTTAATAGATTCGTCTCGCGAATTAGTCCAAGATTATGGATGTGTTTTATTAATAGTTCATGTTTAATATTTATAATTAGTGTCTAAACATCTGATGTGATAGGGACTTAAAAGTTTTAGTCCCATCTAAACAGGGTCATAATCTTTCTAGAACCAAGAAAAGTCACGCTATGGTGGTGTGGATCGAGACCAGTAAACCGGGCAGCAGCTGGTCCGGCATTATATATGTATACCGGAGGGTCTATATATAAGTAGCAAACTAATGACCAGAGAGAGTAGTGCTAGCCAGTAATAAGCACCTCTAGCCAAGAAATCAGACTGGACGACCGGCCGGCGCCACGCCGGAGTTCGTTCACAAGTTCTCGCCGGTGAGCCTGCGTTCGATGTTGAAAAGACGAGGAGTGGCTGCGCAGCAGCGGGCGCCGGAAGCGATGGTTCTGGCGGCGGTGCTCCTCCTGATGATCGCCTACGGCGTGGCCCGGAACGAGGCGGCGGTGCCCGACTCCAGTCTCTCCTGCCTCTCCATGCCTCGCCAACAAGACGGCGCGACAACTCCAAATCGGCGTTCCTTATCCGTGCACCCGTCGTGCTGCACTAGTAGCCCCCCGCCGAGCTGCTATAAACCTCAACCCTGCCCACCGTCCTAATCGACCGAAAAGGCCAAAATATATACATACACAAAAGTTACCATATATATTTCAAGATCGGTGGAAGTACTTACAATATATATTAACGTGTTGTGTCATACTATGTCAGAATTTAC",
+ "siteEnd": 6625426,
+ "siteStart": 6625424,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop3": [
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 6625049,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 6625221,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 6625260,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 6625266,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 6625299,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 6625745,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "GCCCAAA"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 6625764,
+    "ref": "G"
+   }
+  ]
+ },
+ "windowEnd": 6625926,
+ "windowStart": 6624924
+}

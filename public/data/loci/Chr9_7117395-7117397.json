@@ -1,0 +1,316 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr9",
+ "features": [
+  {
+   "endInWindow": 184,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117078,
+   "genomeStart": 7116853,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 184,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117078,
+   "genomeStart": 7116853,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 564,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117458,
+   "genomeStart": 7116134,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "gene"
+  },
+  {
+   "endInWindow": 564,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117458,
+   "genomeStart": 7116134,
+   "startInWindow": 1,
+   "strand": "-",
+   "type": "mRNA"
+  },
+  {
+   "endInWindow": 323,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117217,
+   "genomeStart": 7117079,
+   "startInWindow": 185,
+   "strand": "-",
+   "type": "intron"
+  },
+  {
+   "endInWindow": 437,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117331,
+   "genomeStart": 7117218,
+   "startInWindow": 324,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 437,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117331,
+   "genomeStart": 7117218,
+   "startInWindow": 324,
+   "strand": "-",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 506,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117400,
+   "genomeStart": 7117332,
+   "startInWindow": 438,
+   "strand": "-",
+   "type": "intron"
+  },
+  {
+   "endInWindow": 564,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117458,
+   "genomeStart": 7117401,
+   "startInWindow": 507,
+   "strand": "-",
+   "type": "CDS"
+  },
+  {
+   "endInWindow": 564,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7117458,
+   "genomeStart": 7117401,
+   "startInWindow": 507,
+   "strand": "-",
+   "type": "exon"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os09g12430",
+   "genomeEnd": 7118458,
+   "genomeStart": 7117459,
+   "startInWindow": 565,
+   "strand": "-",
+   "type": "1kb_upstream"
+  },
+  {
+   "endInWindow": 995,
+   "geneId": "LOC_Os09g12440",
+   "genomeEnd": 7117889,
+   "genomeStart": 7117459,
+   "startInWindow": 565,
+   "strand": "-",
+   "type": "3kb_downstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os09g12440",
+   "genomeEnd": 7118889,
+   "genomeStart": 7117890,
+   "startInWindow": 996,
+   "strand": "-",
+   "type": "2kb_downstream"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr9:7117395-7117397",
+ "sequence": "AATTCATCTAGTATGCTAGGATCGGGTCTCTTGAGTAATAGATGGTGTTTTACCACGAATGGTGACTGTAGCTCAGCGTTTGGTTCTACCACAATCTTAGTCATTGCAGGCACCCTATCATTTCCTTGTTCTACTAGCTCTGTATTCCCACCAGTGCTAACAGACGGTGGCGCTACTTCTGATCCTGTACATGTCACATGGAGAATGCAAAATTTAAAAAGTTGTAACTCACAATGAACCCAAGTTATGCAACTAAGAAACAAATAATTACACCTCGCAGACGAGGTGGCAGATCCAGCCTGAGGTCTGGGGGTCTTCAGCACCTCCTACCCACTGGATCTCCATGGAGGAAGAAGGCAGCGAGCCCCCTGACCTCAAGCTGCATCTGCCTTTGAGCAGACGCACACAACTCTGAAATATTTTACAGTGACATATGCCTGCAATAAAACACAAAAAAGAAAAAAAAAACGCAACACTAGCTTACTCTATGAAGGGAACTCTAATACCTTCGGAAGGTATGTCATCACTGTTTAGCAGTCCCGAGGGCTCATGGCTAGAAGACATTGCAGGCAATAGTTAAACGTTTTGCCTTCTCTGTTTTTCAAATGAAGAGGGGTTAGCCTTTAACGGGTGAGCTCAAGACTATCAAATCCGAATATATTTTCTCCCTGATATGAAAAGGCGGTGAAACCAAAAGTACTCATTTGCTTAAAAAAACATCTTTCCTGAGGGACAACAATAAGAATGGCTGAAGCGTCGTAACATTTTTTTTTTCAATTAGGTTAAAAAGAACTTTGTTTTTGGTTACTGTACAAACAACAAGGAAATGTGTGAATTTCGAGGCAAAATGATGGTATAAAAGAGAAGAGTAAGCCCTTGTTTAGTTCCCAACTTTTTTATTCAAACTTCCAACTTTCCATCACATCAAAACTTTTCTACACACATAAACTTCTAACTTTTTTATTCAAACTTTCAATTTTAGTCGAACTTCTAATTTTGGCGT",
+ "siteEnd": 7117397,
+ "siteStart": 7117395,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop1": [
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "NB"
+    ],
+    "partial": false,
+    "pos": 7117857,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "NB"
+    ],
+    "partial": false,
+    "pos": 7117866,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "NB"
+    ],
+    "partial": false,
+    "pos": 7117868,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "NB"
+    ],
+    "partial": false,
+    "pos": 7117879,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "NB"
+    ],
+    "partial": false,
+    "pos": 7117883,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "NB"
+    ],
+    "partial": false,
+    "pos": 7117886,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "NB"
+    ],
+    "partial": false,
+    "pos": 7117893,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "NB"
+    ],
+    "partial": false,
+    "pos": 7117894,
+    "ref": "G"
+   }
+  ],
+  "Pop2": [
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "partial": false,
+    "pos": 7117857,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "partial": false,
+    "pos": 7117866,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "partial": false,
+    "pos": 7117868,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "partial": false,
+    "pos": 7117879,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "partial": false,
+    "pos": 7117883,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "partial": false,
+    "pos": 7117886,
+    "ref": "T"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "partial": false,
+    "pos": 7117893,
+    "ref": "G"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "partial": false,
+    "pos": 7117894,
+    "ref": "G"
+   }
+  ],
+  "Pop3": []
+ },
+ "windowEnd": 7117897,
+ "windowStart": 7116895
+}

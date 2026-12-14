@@ -1,0 +1,167 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr1",
+ "features": [
+  {
+   "endInWindow": 344,
+   "geneId": "LOC_Os01g12500",
+   "genomeEnd": 6864747,
+   "genomeStart": 6863748,
+   "startInWindow": 1,
+   "strand": "+",
+   "type": "1kb_downstream"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os01g12500",
+   "genomeEnd": 6865747,
+   "genomeStart": 6864748,
+   "startInWindow": 345,
+   "strand": "+",
+   "type": "2kb_downstream"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr1:6864904-6864906",
+ "sequence": "AAGTAGAAGTCAAATAGTGCACAATATTTGTAAATGGAGAGAGAGGAGGTGAATACCCGTACTCCTTCATCCAAAAATATAACAATATTTGATTTTTTTTTTTCAAAGAGCTTAAGATTGAGGTCAGAGATGGTTGTTACATAGATAAGTACTCCGGTAAAAAGAATAAATGAAAAATAAGTTTGTTGAGATGAAAATGTTGATAAGATACCCTTGTAGTCTTAGATAAATTTTAAACTCCAGCTATCATTATATAACCTTATATCACGTGGTTTAGGTGATGTGCCAAATCTGGTTATTATTCTATACCACTCCCTCCATTTTAAAATATAAAGGATTTTAGATAGATATAACGTATTATAGTCTTATAAATCTAAACGTCTTATTCAATCAATCACGAGGTTCAGTAGACACGACATGCTTGCAATATATATGCATGCCCATAAATTGCAACCAAATTTAGATGCATAATATATGATGTGACCTGAGGTCAAGTACCATAAGTGCAAAGCAGAACCCAAAAGGATAGATGAGGGCTAACATGGGCTTTTCTTGGAAGTTGTTTTTAGTGAAGGTTGCTTTTCTGCTTTTTAGTCCCGTCTGATCGTCAACAGCGACCTAGGAGTGTTTACATGGGGCTAAAACATTTTAGCCCATGTCATATCGGATGTTTGGATGCTAATTTAAAATATTAAACATGGACTAATAAAAAAAACTAATTTCATAAATGAGAGCTAATCCGTGAGACGAATTTTTTAAGCCTAATTAATCCATAATTATCAAAAGTTTACTGTAGCATCACATTGTCAAAATCATGGCGTAATTAGACTCAAAAGATTCGTCTCGCGAATTAGTCCAAGCTTATAGAATGTATTTTGTAATTAGTGTATGTTTAATACTACAAATTAGTGTCCAAACATCCGATGTGACAGGGACTTAGAATAAGTCCCTGGAAACCAAACAGCCCCTAGTTGCACTTGGTTCACATCTGGAGCATCATCAA",
+ "siteEnd": 6864906,
+ "siteStart": 6864904,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop1": [
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "HEG4"
+    ],
+    "partial": false,
+    "pos": 6864495,
+    "ref": "AT"
+   },
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "HEG4"
+    ],
+    "partial": false,
+    "pos": 6864912,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "HEG4"
+    ],
+    "partial": false,
+    "pos": 6864913,
+    "ref": "A"
+   }
+  ],
+  "Pop2": [
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A123",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 6864495,
+    "ref": "AT"
+   },
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "HEG4"
+    ],
+    "partial": false,
+    "pos": 6864912,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "HEG4"
+    ],
+    "partial": false,
+    "pos": 6864913,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A123"
+    ],
+    "partial": false,
+    "pos": 6865400,
+    "ref": "T"
+   }
+  ],
+  "Pop3": [
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 6864495,
+    "ref": "AT"
+   },
+   {
+    "alts": [
+     "C"
+    ],
+    "parents": [
+     "HEG4"
+    ],
+    "partial": false,
+    "pos": 6864912,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "G"
+    ],
+    "parents": [
+     "HEG4"
+    ],
+    "partial": false,
+    "pos": 6864913,
+    "ref": "A"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A119"
+    ],
+    "partial": false,
+    "pos": 6865400,
+    "ref": "T"
+   }
+  ]
+ },
+ "windowEnd": 6865406,
+ "windowStart": 6864404
+}

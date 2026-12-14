@@ -1,0 +1,92 @@
+{
+ "assembly": "MSU7",
+ "chrom": "Chr1",
+ "features": [
+  {
+   "endInWindow": 583,
+   "geneId": "",
+   "genomeEnd": 1041603,
+   "genomeStart": 1035113,
+   "startInWindow": 1,
+   "strand": ".",
+   "type": "intergenic"
+  },
+  {
+   "endInWindow": 1003,
+   "geneId": "LOC_Os01g02890",
+   "genomeEnd": 1042603,
+   "genomeStart": 1041604,
+   "startInWindow": 584,
+   "strand": "+",
+   "type": "5kb_upstream"
+  }
+ ],
+ "geometry": "empty_window",
+ "locusId": "Chr1:1041521-1041523",
+ "sequence": "CTCACCTATCTGATAAGTGAGGGTCACCATCTATGTTGACCAACAATATATTAGAGTAAGAAGCTATATTTGCTTCATGAACAGTGTATAATGCACTGCTTATCTTATTATCGTTAACCAAAGCTTGAGAATCATGATTTAGTTTCAGCTCATCTAACATAATTAAAGTCTATTGTAACGCATGGGTATTTTGCTAGTGTATATATACATTGATACACATATATGTGTATGGATATCGTCCTTTTGCTGGCAATGGAGTAAATAGTGAACTGAAAGGCCTTCCATGCATGTCTCTTGCAGTCGTTTTGCAGAGGATCACTTGTGGTTTCTTAATTAGGTTTTGGTTCCTATCTGTTTGGACGACTCATCAGTTGCCATCCATACCTTCATTCAGATATGGAGCAGTGCAAGTTTAAATGTACTGCATCCTGCATGCTCCCTGGAAATTATTTATGGAACAGCTACCACCACCACCGTCCACTTCAGATCCGTAAGCTTTATTATATCATGCTACTACTGCACATGCATGGGAGGATGCATGATTGCTTTTCAAAAAAAAAAAATAAAAAAATATTTTTTTCCTTAGCTGGAATGGAACACTCTGAAAAAACTGAATTTCAAACATTTGTTTTCTCACAAAATCTGAAGGAAAATAACAGGAAGGTGCCCCTGATTGATGAGAAAAGGCTCTTGGCTCTTCTCGGCATCTTTGTTTGTCTCTTCACTCAGGTGTTCAGTTATAAACAGAGAAAACAATTAATGTTACACTGAAAAAGAAAGAAAATGCATTCAGAATAATGTTGCTGTTAATTTATTTTTTTCTTAGCCTTTTCCCCTGGCATCTCCGTGTGTAGGGCCCCACTTCCTGGGGTCTTCAACTCTATTCATTGACTTGATTGACTGAACATTGTCTCCTTATGGTGGAACTTTCAAAAAGAAAAGGAAAAAACACTGTGAATGAATCAACTGGAGTCCTATGAAAAAATTTTAACTGTAACTGAAG",
+ "siteEnd": 1041523,
+ "siteStart": 1041521,
+ "targetLength": 3,
+ "targetStartInSeq": 501,
+ "unsupportedReason": null,
+ "variantsByPopulation": {
+  "Pop3": [
+   {
+    "alts": [
+     "T"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 1041322,
+    "ref": "C"
+   },
+   {
+    "alts": [
+     "A"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 1041580,
+    "ref": "AAAAT"
+   },
+   {
+    "alts": [
+     "*",
+     "A"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 1041581,
+    "ref": "AAAT"
+   },
+   {
+    "alts": [
+     "*",
+     "A"
+    ],
+    "parents": [
+     "A119",
+     "HEG4",
+     "EG4"
+    ],
+    "partial": false,
+    "pos": 1041584,
+    "ref": "T"
+   }
+  ]
+ },
+ "windowEnd": 1042023,
+ "windowStart": 1041021
+}
