@@ -205,6 +205,69 @@ describe("errors", () => {
   });
 });
 
+describe("TSD shift after applied upstream indels", () => {
+  it("non-reference: a 2-bp deletion upstream moves the TSD 2 bases left", () => {
+    // 103 CCC>C deletes 104-105; TSD (111-113) was at index 10, now at 8.
+    const l = withVariants(nonref, "Pop1", [v(103, "CCC", ["C"], ["HEG4"])]);
+    const a = buildExpectedAlleles(l, "Pop1", "HEG4", MPING);
+    expect(a.empty.tsd).toEqual({ start: 8, end: 11 });
+    expect(a.empty.gpos[8]).toBe(111);
+    expect(a.inserted[0]!.element).toEqual({ start: 11, end: 441 });
+    expect(a.inserted[0]!.seq.slice(441, 444)).toBe("TAA");
+    expect(a.inserted[0]!.seq.length - a.empty.seq.length).toBe(433);
+  });
+  it("reference: a 2-bp insertion upstream moves the left TSD 2 bases right", () => {
+    // 203 C>CGG inserts 2 bases; left TSD (211-213) was at index 10..13, now 12..15 (element starts at 15).
+    const l = withVariants(ref, "Pop1", [v(203, "C", ["CGG"], ["HEG4"])]);
+    const a = buildExpectedAlleles(l, "Pop1", "HEG4", MPING);
+    expect(a.empty.tsd).toEqual({ start: 12, end: 15 });
+    expect(a.inserted[0]!.element).toEqual({ start: 15, end: 445 });
+    expect(a.empty.gpos.slice(2, 6)).toEqual([203, null, null, 204]);
+    // First base after the dropped element + right TSD: 214 + 430 + 3.
+    expect(a.empty.gpos[a.empty.tsd.end]).toBe(647);
+  });
+});
+
+describe("mask reasons", () => {
+  const reasons = (l: Locus, pop: string, parent: string) =>
+    Object.fromEntries(buildExpectedAlleles(l, pop, parent, MPING).masked.map((m) => [m.pos, m.maskReason]));
+  it("partial > multiallelic > target, then overlap / otherParent", () => {
+    const l = withVariants(nonref, "Pop1", [
+      v(102, "C", ["*", "A"], ["HEG4"], true), // partial and multiallelic → partial
+      v(104, "C", ["*"], ["HEG4"]), // multiallelic (single "*")
+      v(105, "C", ["A", "T"], ["HEG4"]), // multiallelic
+      v(110, "C", ["A"], ["NB"]), // target (other parent too) → target
+      v(115, "GG", ["G"], ["HEG4"]), // overlap with 116
+      v(116, "G", ["T"], ["HEG4"]), // overlap with 115
+      v(120, "G", ["A"], ["NB"]), // other parent
+    ]);
+    expect(reasons(l, "Pop1", "HEG4")).toEqual({
+      102: "partial",
+      104: "multiallelic",
+      105: "multiallelic",
+      110: "target",
+      115: "overlap",
+      116: "overlap",
+      120: "otherParent",
+    });
+  });
+  it("eg4Rule for single-labelled HEG4/EG4 variants on the HEG4 side; otherParent otherwise", () => {
+    const l = withVariants(nonref, "Pop2", [
+      v(102, "C", ["A"], ["HEG4"]),
+      v(104, "C", ["A"], ["EG4"]),
+      v(106, "C", ["A"], ["A123", "HEG4"]),
+      v(108, "C", ["A"], ["A123"]),
+      v(116, "G", ["A"], ["EG4", "HEG4"]),
+    ]);
+    expect(reasons(l, "Pop2", "HEG4")).toEqual({ 102: "eg4Rule", 104: "eg4Rule", 106: "eg4Rule", 108: "otherParent" });
+    expect(reasons(l, "Pop2", "A123")).toEqual({ 102: "otherParent", 104: "otherParent", 116: "otherParent" });
+  });
+  it("masked entries keep the original variant fields", () => {
+    const m = buildExpectedAlleles(nonref, "Pop1", "HEG4", MPING).masked[0]!;
+    expect(m).toEqual({ pos: 106, ref: "CC", alts: ["*", "C"], parents: ["HEG4"], partial: false, maskReason: "multiallelic" });
+  });
+});
+
 describe("donorForEntry", () => {
   it("returns the single donor", () => {
     expect(donorForEntry(["NB"], "HEG4")).toBe("NB");

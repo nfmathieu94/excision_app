@@ -1,6 +1,14 @@
 // Expected alleles per parent at an mPing locus: the empty site and the mPing-inserted allele(s), with per-base
 // MSU7 coordinates. Coordinates in Locus/ParentalVariant are 1-based genomic; everything else here is 0-based
 // half-open indices into allele strings.
+//
+// gpos conventions:
+// - gpos is null ONLY for mPing bases of non-reference (empty_window) inserted alleles and for bases inserted by an
+//   applied parental variant (ALT bases beyond the REF length).
+// - Reference-site (inserted_window) inserted alleles keep real MSU7 coordinates on the element bases.
+// - Non-reference inserted alleles repeat the TSD coordinates on the right TSD copy, so a lookup by gpos finds the
+//   LEFT copy first.
+// - Partial variants (cut by the window edge) may start before windowStart; they are never applied or REF-checked.
 import type { Locus, ParentalVariant } from "./schema";
 import { reverseComplement } from "./sequence";
 
@@ -20,12 +28,16 @@ export interface Allele {
   warnings: string[];
 }
 
+/** Why a variant was not applied; the first that applies, in this precedence order. */
+export type MaskReason = "partial" | "multiallelic" | "target" | "overlap" | "otherParent" | "eg4Rule";
+export type MaskedVariant = ParentalVariant & { maskReason: MaskReason };
+
 export interface ExpectedAlleles {
   parent: string;
   empty: Allele;
   inserted: Allele[];
   /** Variants not applied to this parent (any parent). A difference here must never be called a footprint. */
-  masked: ParentalVariant[];
+  masked: MaskedVariant[];
   applied: ParentalVariant[];
 }
 
@@ -35,12 +47,15 @@ export interface ExpectedAlleles {
  * 2026-12-13). Decided per population, not per locus: a locus can lack EG4-labelled variants by chance.
  * tests/unit/alleles-real.test.ts checks this set against the public data.
  */
+export const HEG4 = "HEG4";
+export const EG4 = "EG4";
+
 export const POPULATIONS_WITH_EG4: ReadonlySet<string> = new Set(["Pop2", "Pop3"]);
 export const populationHasEg4 = (population: string) => POPULATIONS_WITH_EG4.has(population);
 
 /** Parent rule: does this variant belong to `parent`'s haplotype? (simplicity/overlap are checked separately) */
 export function isAppliedFor(v: ParentalVariant, parent: string, hasEg4: boolean): boolean {
-  if (hasEg4 && parent === "HEG4") return v.parents.includes("HEG4") && v.parents.includes("EG4");
+  if (hasEg4 && parent === HEG4) return v.parents.includes(HEG4) && v.parents.includes(EG4);
   return v.parents.includes(parent);
 }
 
@@ -57,7 +72,7 @@ function applyVariants(
   locus: Locus,
   population: string,
   parent: string,
-): { bases: B[]; applied: ParentalVariant[]; masked: ParentalVariant[] } {
+): { bases: B[]; applied: ParentalVariant[]; masked: MaskedVariant[] } {
   const variants = locus.variantsByPopulation[population] ?? [];
   const bases: B[] = Array.from(locus.sequence, (base, i) => ({ base, gpos: locus.windowStart + i }));
 
@@ -79,13 +94,27 @@ function applyVariants(
   }
 
   const hasEg4 = populationHasEg4(population);
-  const candidates = variants.filter(
-    (v) =>
-      !v.partial && isSimple(v) && isAppliedFor(v, parent, hasEg4) && !(v.pos <= p1 && lastPos(v) >= p0),
-  );
-  // Overlapping candidates cannot both be applied coherently; mask all of them.
+  const inTarget = (v: ParentalVariant) => v.pos <= p1 && lastPos(v) >= p0;
+  // Reasons that do not depend on other variants (overlap is decided among the remaining candidates).
+  const soloReason = (v: ParentalVariant): MaskReason | null => {
+    if (v.partial) return "partial";
+    if (!isSimple(v)) return "multiallelic";
+    if (inTarget(v)) return "target";
+    if (isAppliedFor(v, parent, hasEg4)) return null;
+    const eg4Split = hasEg4 && parent === HEG4 && v.parents.includes(HEG4) !== v.parents.includes(EG4);
+    return eg4Split ? "eg4Rule" : "otherParent";
+  };
+  const reason = new Map<ParentalVariant, MaskReason>();
+  for (const v of variants) {
+    const r = soloReason(v);
+    if (r) reason.set(v, r);
+  }
+  // Overlapping candidates cannot both be applied coherently; mask all of them. Only variants that would
+  // otherwise be applied are considered, so another parent's variant is never tagged "overlap".
+  const candidates = variants.filter((v) => !reason.has(v));
   const overlaps = (a: ParentalVariant, b: ParentalVariant) => a.pos <= lastPos(b) && b.pos <= lastPos(a);
-  const toApply = candidates.filter((v) => !candidates.some((w) => w !== v && overlaps(v, w)));
+  for (const v of candidates) if (candidates.some((w) => w !== v && overlaps(v, w))) reason.set(v, "overlap");
+  const toApply = candidates.filter((v) => !reason.has(v));
 
   // Right to left so earlier window indices stay valid.
   for (const v of [...toApply].sort((a, b) => b.pos - a.pos)) {
@@ -96,7 +125,12 @@ function applyVariants(
   }
   const byPos = (a: ParentalVariant, b: ParentalVariant) => a.pos - b.pos;
   const applied = [...toApply].sort(byPos);
-  const masked = variants.filter((v) => !toApply.includes(v)).sort(byPos);
+  const masked: MaskedVariant[] = variants
+    .flatMap((v) => {
+      const r = reason.get(v);
+      return r ? [{ ...v, maskReason: r }] : [];
+    })
+    .sort(byPos);
   return { bases, applied, masked };
 }
 
