@@ -205,6 +205,11 @@ export function Chromatogram({ trace, trim, onTrimChange, highlight }: Chromatog
         <Button variant="outline" size="sm" onClick={() => setView({ start: 0, end: length })}>
           Whole trace
         </Button>
+        {highlight && (
+          <Button variant="outline" size="sm" onClick={() => jumpTo(baseBoundary(trace, highlight.start))}>
+            Go to the mPing site
+          </Button>
+        )}
         {!showLetters && <span className="text-sm text-muted-foreground">Zoom in to read the bases.</span>}
       </div>
       <canvas
