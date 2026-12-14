@@ -12,10 +12,13 @@ FORBIDDEN = {"footprint_signature", "footprint_status", "call_status", "quality"
              "insertion_reads", "kmer_validation", "analysis_flag", "footprint_net_indel_bp",
              "expected_excised_bp", "student", "sheet_notes", "dropdown_label", "in_cohort",
              "lines_excised_at_locus", "expected_status",
-             "footprintSignature", "footprintStatus", "callStatus", "analysisFlag", "dropdownLabel"}
+             "footprintSignature", "footprintStatus", "callStatus", "analysisFlag", "dropdownLabel",
+             # Where the site sits relative to genes is for students to work out from the gene features.
+             "site_feature_class", "site_genes", "siteFeatureClass", "siteGenes"}
 # Values that must never appear anywhere in public JSON text.
 FORBIDDEN_TEXT = ["Alice", "108_D_3", "excised_clean", "excised_mixed", "Perfect", "SECRETFLAG",
-                  "| perfect |", "| high", "tracebad"]
+                  "| perfect |", "| high", "tracebad", "intergenic", "kb_upstream", "kb_downstream"]
+GENE_MODEL_TYPES = {"gene", "mRNA", "exon", "CDS", "five_prime_UTR", "three_prime_UTR", "intron"}
 SITE_COLS = ["entry_id", "dropdown_label", "population", "line", "parent_other", "parent_heg4", "analysis_flag",
              "locus_id", "in_cohort", "donor_parents", "site_source", "chrom", "site_start", "site_end",
              "call_status", "quality", "support_reads", "insertion_reads", "footprint_status",
@@ -77,7 +80,11 @@ def inputs(tmp_path):
         f">Chr3:311-319 Chr3:301-329 MSU7 target_in_seq=11+9 site_source=nonreference\n{'A' * 29}\n")
     (d / "features.tsv").write_text(
         "locus_id\ttype\tgene_id\tstrand\tstart_in_window\tend_in_window\tgenome_start\tgenome_end\n"
-        "Chr2:214-643\tCDS\tLOC_Os02g00010\t+\t1\t456\t150\t900\n")
+        "Chr2:214-643\tCDS\tLOC_Os02g00010\t+\t1\t456\t150\t900\n"
+        # Derived pipeline classes: they give away the answer to "where is the site relative to genes?".
+        "Chr2:214-643\t1kb_upstream\tLOC_Os02g00020\t-\t300\t456\t500\t1500\n"
+        "Chr1:111-113\tintergenic\t\t.\t1\t23\t101\t123\n"
+        "Chr1:111-113\t5kb_downstream\tLOC_Os01g00010\t+\t1\t23\t90\t5000\n")
     (d / "traces.tsv").write_text("trace_path\tline\tstudent\tsheet_notes\texpected_status\tentry_id\n"
                                   "x/RIL1_F.ab1\tRIL1\tAlice\ttracebad\texcised_clean\tPop1|RIL1|Chr1:111-113\n")
     (d / "mping.fa").write_text(f">mPing\n{MPING}\n")
@@ -122,11 +129,46 @@ def test_index_labels_and_parents(inputs):
     idx = json.loads((out / "public" / "index.json").read_text())
     e = {x["entryId"]: x for x in idx["entries"]}
     assert len(e) == 4
-    assert e["Pop1|RIL1|Chr1:111-113"]["label"] == "RIL1 | Chr1:111 | intergenic"
+    assert e["Pop1|RIL1|Chr1:111-113"]["label"] == "RIL1 | Chr1:111"
+    assert e["Pop1|RIL2|Chr2:214-643"]["label"] == "RIL2 | Chr2:214"
     assert e["Pop1|RIL2|Chr2:214-643"]["donorParents"] == ["NB", "HEG4"]
     assert e["Pop2|G_1|Chr1:111-113"]["siteSource"] == "adjacent_pair"
     assert e["Pop1|RIL1|Chr1:111-113"]["locusFile"] == "Chr1_111-113.json"
     assert idx["assembly"] == "MSU7"
+
+
+def test_public_index_hides_site_gene_context(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    idx = json.loads((out / "public" / "index.json").read_text())
+    for e in idx["entries"]:
+        assert "siteFeatureClass" not in e and "siteGenes" not in e, e
+        assert e["label"].count("|") == 1, e["label"]
+        for cls in ("intergenic", "CDS", "intron", "UTR", "kb_"):
+            assert cls not in e["label"], e["label"]
+
+
+def test_locus_features_keep_only_gene_model_types(inputs):
+    d, out = inputs
+    r = run(d, out)
+    assert r.returncode == 0, r.stderr
+    loci = out / "public" / "loci"
+    ref = json.loads((loci / "Chr2_214-643.json").read_text())
+    assert [f["type"] for f in ref["features"]] == ["CDS"]
+    assert json.loads((loci / "Chr1_111-113.json").read_text())["features"] == []
+    for f in loci.glob("*.json"):
+        assert {x["type"] for x in json.loads(f.read_text())["features"]} <= GENE_MODEL_TYPES, f
+    assert "3 derived feature rows dropped" in r.stdout
+
+
+def test_answer_key_keeps_site_gene_context(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    key = json.loads((out / "private" / "answer_key.json").read_text())["entries"]
+    assert key["Pop1|RIL1|Chr1:111-113"]["site_feature_class"] == "intergenic"
+    assert key["Pop1|RIL1|Chr1:111-113"]["site_genes"] == ""
+    assert key["Pop1|RIL2|Chr2:214-643"]["site_feature_class"] == "CDS"
+    assert key["Pop1|RIL2|Chr2:214-643"]["site_genes"] == "LOC_Os02g00010"
 
 
 def test_geometry(inputs):

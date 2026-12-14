@@ -72,7 +72,8 @@ test("picking population, line and site updates the site summary; uploading a fi
   const summary = page.getByTestId("site-summary");
   await expect(summary).toContainText("Chr2:7567164-7567166");
   await expect(summary).toContainText("Parents of B_206");
-  await expect(summary).toContainText("protein-coding part of");
+  await expect(summary).toContainText("Where is this site relative to genes?");
+  await expect(summary).not.toContainText(/protein-coding|intron|upstream|downstream|between genes|LOC_Os/i);
 
   await page.getByLabel(FILE_INPUT).setInputFiles(FIXTURE);
   await expect(page.getByTestId("loaded-file")).toContainText("B_206_F_B07_061.ab1");

@@ -14,11 +14,15 @@ export const VariantSchema = z
   })
   .strict();
 
+/** Gene-model feature types only. Derived classes (1kb_upstream, intergenic, ...) would tell students where the
+ * site sits relative to genes, which they must work out themselves; scripts/prep_data.py drops them. */
+export const GENE_MODEL_TYPES = ["gene", "mRNA", "exon", "CDS", "five_prime_UTR", "three_prime_UTR", "intron"] as const;
+
 export const FeatureSchema = z
   .object({
-    type: z.string().min(1),
-    geneId: z.string(),
-    strand: z.enum(["+", "-", "."]), // "." occurs on intergenic features
+    type: z.enum(GENE_MODEL_TYPES),
+    geneId: z.string().min(1),
+    strand: z.enum(["+", "-"]),
     startInWindow: z.number().int(),
     endInWindow: z.number().int(),
     genomeStart: z.number().int(),
@@ -67,8 +71,6 @@ export const IndexEntrySchema = z
     parentHeg4: z.string(),
     donorParents: z.array(z.string()).min(1),
     siteSource: z.string(),
-    siteFeatureClass: z.string(),
-    siteGenes: z.array(z.string()),
   })
   .strict();
 

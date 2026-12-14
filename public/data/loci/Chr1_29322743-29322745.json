@@ -48,24 +48,6 @@
    "type": "five_prime_UTR"
   },
   {
-   "endInWindow": 977,
-   "geneId": "LOC_Os01g51050",
-   "genomeEnd": 29323219,
-   "genomeStart": 29322570,
-   "startInWindow": 328,
-   "strand": "-",
-   "type": "1kb_downstream"
-  },
-  {
-   "endInWindow": 977,
-   "geneId": "LOC_Os01g51040",
-   "genomeEnd": 29323219,
-   "genomeStart": 29322570,
-   "startInWindow": 328,
-   "strand": "-",
-   "type": "1kb_upstream"
-  },
-  {
    "endInWindow": 1003,
    "geneId": "LOC_Os01g51050",
    "genomeEnd": 29323615,

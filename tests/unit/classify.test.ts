@@ -54,8 +54,6 @@ const entry: IndexEntry = {
   parentHeg4: "HEG4",
   donorParents: ["HEG4"],
   siteSource: "nonreference",
-  siteFeatureClass: "intergenic",
-  siteGenes: [],
 };
 
 const alleles: ExpectedAlleles = buildExpectedAlleles(locus, "Pop1", "HEG4", MPING);

@@ -3,24 +3,6 @@
  "chrom": "Chr12",
  "features": [
   {
-   "endInWindow": 554,
-   "geneId": "LOC_Os12g15505",
-   "genomeEnd": 8852617,
-   "genomeStart": 8851618,
-   "startInWindow": 1,
-   "strand": "+",
-   "type": "1kb_upstream"
-  },
-  {
-   "endInWindow": 554,
-   "geneId": "LOC_Os12g15500",
-   "genomeEnd": 8852617,
-   "genomeStart": 8851982,
-   "startInWindow": 1,
-   "strand": "+",
-   "type": "2kb_downstream"
-  },
-  {
    "endInWindow": 1001,
    "geneId": "LOC_Os12g15505",
    "genomeEnd": 8853064,
@@ -73,24 +55,6 @@
    "startInWindow": 954,
    "strand": "+",
    "type": "three_prime_UTR"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os12g15505",
-   "genomeEnd": 8854064,
-   "genomeStart": 8853065,
-   "startInWindow": 1002,
-   "strand": "+",
-   "type": "1kb_downstream"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os12g15510",
-   "genomeEnd": 8853299,
-   "genomeStart": 8853065,
-   "startInWindow": 1002,
-   "strand": "+",
-   "type": "4kb_upstream"
   }
  ],
  "geometry": "empty_window",

@@ -82,33 +82,6 @@
    "startInWindow": 93,
    "strand": "-",
    "type": "five_prime_UTR"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os03g55560",
-   "genomeEnd": 31620547,
-   "genomeStart": 31619548,
-   "startInWindow": 331,
-   "strand": "-",
-   "type": "1kb_upstream"
-  },
-  {
-   "endInWindow": 651,
-   "geneId": "LOC_Os03g55570",
-   "genomeEnd": 31619868,
-   "genomeStart": 31619548,
-   "startInWindow": 331,
-   "strand": "+",
-   "type": "4kb_upstream"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os03g55570",
-   "genomeEnd": 31620868,
-   "genomeStart": 31619869,
-   "startInWindow": 652,
-   "strand": "+",
-   "type": "3kb_upstream"
   }
  ],
  "geometry": "empty_window",

@@ -3,15 +3,6 @@
  "chrom": "Chr12",
  "features": [
   {
-   "endInWindow": 727,
-   "geneId": "LOC_Os12g13010",
-   "genomeEnd": 7210383,
-   "genomeStart": 7209384,
-   "startInWindow": 1,
-   "strand": "+",
-   "type": "1kb_upstream"
-  },
-  {
    "endInWindow": 774,
    "geneId": "LOC_Os12g13010",
    "genomeEnd": 7210430,

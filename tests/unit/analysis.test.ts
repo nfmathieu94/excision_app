@@ -42,8 +42,6 @@ const entry: IndexEntry = {
   parentHeg4: "HEG4",
   donorParents: ["HEG4"],
   siteSource: "nonreference",
-  siteFeatureClass: "intergenic",
-  siteGenes: [],
 };
 
 describe("analyzeRead — synthetic locus", () => {

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { IndexEntry, Locus } from "@/core/schema";
-import { describeGeneContext, describeSiteSource } from "@/core/presentation";
+import { describeSiteSource } from "@/core/presentation";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -112,7 +112,7 @@ export function LocusPicker({ entries, selection, onChange, entry, locus, locusE
           </div>
           <div>
             <dt className="eyebrow">Where in the genome</dt>
-            <dd>{describeGeneContext(entry.siteFeatureClass, entry.siteGenes)}</dd>
+            <dd>Where is this site relative to genes? You'll find out in the genome view.</dd>
           </div>
           <div className="sm:col-span-2">
             <dt className="eyebrow">Site type</dt>

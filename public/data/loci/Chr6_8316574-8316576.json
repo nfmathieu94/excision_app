@@ -55,24 +55,6 @@
    "startInWindow": 482,
    "strand": "+",
    "type": "three_prime_UTR"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os06g14740",
-   "genomeEnd": 8317758,
-   "genomeStart": 8316933,
-   "startInWindow": 860,
-   "strand": "+",
-   "type": "1kb_downstream"
-  },
-  {
-   "endInWindow": 1003,
-   "geneId": "LOC_Os06g14750",
-   "genomeEnd": 8317758,
-   "genomeStart": 8316933,
-   "startInWindow": 860,
-   "strand": "-",
-   "type": "1kb_downstream"
   }
  ],
  "geometry": "empty_window",
