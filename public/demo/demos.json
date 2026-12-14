@@ -1,0 +1,67 @@
+{
+  "demos": [
+    {
+      "id": "demo-1",
+      "file": "demo-1-B_138-Chr5_15213006-15213008-R.ab1",
+      "entryId": "Pop3|B_138|Chr5:15213006-15213008",
+      "direction": "R",
+      "title": "Precise excision",
+      "description": "A clean read straight across the excision site.",
+      "lesson": "The read joins the two flanks with no extra or missing bases, so the call is a precise excision."
+    },
+    {
+      "id": "demo-2",
+      "file": "demo-2-G_184-Chr1_39904180-39904182-F.ab1",
+      "entryId": "Pop2|G_184|Chr1:39904180-39904182",
+      "direction": "F",
+      "title": "Deletion footprint",
+      "description": "The element left behind a 14 bp deletion at the excision site.",
+      "lesson": "Look for the gap in the alignment where the read skips 14 bases of the reference."
+    },
+    {
+      "id": "demo-3",
+      "file": "demo-3-B_207-Chr7_2675928-2675930-F.ab1",
+      "entryId": "Pop3|B_207|Chr7:2675928-2675930",
+      "direction": "F",
+      "title": "Insertion footprint",
+      "description": "The element left behind a single extra T at the excision site.",
+      "lesson": "Look for one extra base in the read that is not in the reference, right at the junction."
+    },
+    {
+      "id": "demo-4",
+      "file": "demo-4-B_191-Chr1_36270511-36270513-F.ab1",
+      "entryId": "Pop3|B_191|Chr1:36270511-36270513",
+      "direction": "F",
+      "title": "Complex footprint",
+      "description": "Excision left a mix of a small deletion and base changes at the site.",
+      "lesson": "Several different changes sit close together, so the footprint is complex rather than a single indel."
+    },
+    {
+      "id": "demo-5",
+      "file": "demo-5-B_151-Chr5_15210313-15210315-F.ab1",
+      "entryId": "Pop3|B_151|Chr5:15210313-15210315",
+      "direction": "F",
+      "title": "Inconclusive: mixed peaks",
+      "description": "The chromatogram shows overlapping peaks near the excision site.",
+      "lesson": "Double peaks suggest two alleles or a mixed sample, so the app refuses to call this read."
+    },
+    {
+      "id": "demo-6",
+      "file": "demo-6-B_151-Chr5_15210313-15210315-R.ab1",
+      "entryId": "Pop3|B_151|Chr5:15210313-15210315",
+      "direction": "R",
+      "title": "Insertion footprint, other strand",
+      "description": "The same sample as the previous example, read from the opposite strand, shows a clean extra T.",
+      "lesson": "Compare with the forward read of this sample: the reverse read is clean and confirms the extra T."
+    },
+    {
+      "id": "demo-7",
+      "file": "demo-7-B_206-Chr2_7567164-7567166-F.ab1",
+      "entryId": "Pop3|B_206|Chr2:7567164-7567166",
+      "direction": "F",
+      "title": "Inconclusive: read stops early",
+      "description": "The sequencing read ends before it reaches far enough past the excision site.",
+      "lesson": "The trace is usable but too short on one side, so a change near the edge could be missed."
+    }
+  ]
+}

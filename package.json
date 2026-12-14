@@ -14,7 +14,9 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "5.2.8",
     "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.2.8",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.91.0",

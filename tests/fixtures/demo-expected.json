@@ -1,0 +1,30 @@
+{
+  "demo-1": {
+    "expectedCall": "precise_excision",
+    "expectedSignature": "Perfect"
+  },
+  "demo-2": {
+    "expectedCall": "deletion_footprint",
+    "expectedSignature": "39904173_D_14"
+  },
+  "demo-3": {
+    "expectedCall": "insertion_footprint",
+    "expectedSignature": "2675927_I_T"
+  },
+  "demo-4": {
+    "expectedCall": "complex_footprint",
+    "expectedSignature": "36270505_D_4-36270509_X_A-36270512_X_C"
+  },
+  "demo-5": {
+    "expectedCall": "inconclusive",
+    "expectedSignature": "15210312_I_T"
+  },
+  "demo-6": {
+    "expectedCall": "insertion_footprint",
+    "expectedSignature": "15210312_I_T"
+  },
+  "demo-7": {
+    "expectedCall": "inconclusive",
+    "expectedSignature": "7567217_I_C-7567225_I_C"
+  }
+}

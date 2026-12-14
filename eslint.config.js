@@ -5,7 +5,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 
 export default defineConfig(
-  { ignores: ["dist", "playwright-report", "test-results", "public/wasm", ".pixi", "input"] },
+  { ignores: ["dist", "dist-subpath", "playwright-report", "test-results", "public/wasm", ".pixi", "input"] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {
