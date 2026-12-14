@@ -2,6 +2,8 @@
  "assembly": "MSU7",
  "dataVersion": "v1",
  "inputs": {
+  "MSU_r7.fa.fai": "1576d67489e93b094e1ac0e6015173ee6302880ef188a91b5eac4b728a9e2a87",
+  "MSU_r7_annotations.sorted.addintrons.gene_windows.intergenic.gff3": "06de32df4b077c59c40fe7ef6b55d798042f547a831ea6742e705f1ed305e04e",
   "excision_app_sites_v1.tsv": "1eb6a5dd6c262bdba5fab3a7c491de4727a28ebc32bad977a7e6b8f1f5c11643",
   "excision_app_window_features_v1.tsv": "934514f70ecd2f6e64a06901463bdb85c8a5d41ee7e16503dfc5e93857d33a85",
   "excision_app_windows_v1.fa": "fdc8a97388f4533dc79b05142ae2b0da5c08af46c92df47fd8923d7f2bbc260e",

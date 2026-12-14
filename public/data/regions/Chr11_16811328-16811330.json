@@ -1,0 +1,3 @@
+{"assembly":"MSU7","chrom":"Chr11","locusId":"Chr11:16811328-16811330","regionEnd":16821330,"regionStart":16801328,"site":{"end":16811330,"start":16811328},"genes":[
+ {"end":16809227,"id":"LOC_Os11g29030","start":16807964,"strand":"+","transcripts":[{"cds":[[16807964,16808853],[16809203,16809227]],"end":16809227,"exons":[[16807964,16808853],[16809203,16809227]],"fivePrimeUtr":[],"id":"LOC_Os11g29030.1","introns":[[16808854,16809202]],"start":16807964,"threePrimeUtr":[]}]}
+]}

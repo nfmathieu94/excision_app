@@ -59,6 +59,53 @@ export const LocusSchema = z
     }
   });
 
+/** 1-based inclusive [start, end] interval. */
+const IntervalSchema = z
+  .tuple([z.number().int().positive(), z.number().int().positive()])
+  .refine(([s, e]) => s <= e, { message: "interval start > end" });
+
+export const TranscriptSchema = z
+  .object({
+    id: z.string().min(1),
+    start: z.number().int().positive(),
+    end: z.number().int().positive(),
+    exons: z.array(IntervalSchema),
+    cds: z.array(IntervalSchema),
+    fivePrimeUtr: z.array(IntervalSchema),
+    threePrimeUtr: z.array(IntervalSchema),
+    introns: z.array(IntervalSchema),
+  })
+  .strict();
+
+export const RegionGeneSchema = z
+  .object({
+    id: z.string().min(1),
+    strand: z.enum(["+", "-"]),
+    start: z.number().int().positive(),
+    end: z.number().int().positive(),
+    transcripts: z.array(TranscriptSchema),
+  })
+  .strict();
+
+/** public/data/regions/<locus>.json: whole MSU7 gene models around a site (genome browser). Gene-model structure
+ * only: nothing here says where the site sits relative to the genes (students work that out). */
+export const RegionSchema = z
+  .object({
+    locusId: z.string().min(1),
+    chrom: z.string().min(1),
+    assembly: z.literal("MSU7"),
+    regionStart: z.number().int().positive(),
+    regionEnd: z.number().int().positive(),
+    site: z.object({ start: z.number().int().positive(), end: z.number().int().positive() }).strict(),
+    genes: z.array(RegionGeneSchema),
+  })
+  .strict()
+  .superRefine((r, ctx) => {
+    if (!(r.regionStart <= r.site.start && r.site.start <= r.site.end && r.site.end <= r.regionEnd)) {
+      ctx.addIssue({ code: "custom", message: "site must lie inside [regionStart, regionEnd]", path: ["site"] });
+    }
+  });
+
 export const IndexEntrySchema = z
   .object({
     entryId: z.string().min(1),
@@ -116,3 +163,6 @@ export type ParentalVariant = z.infer<typeof VariantSchema>;
 export type Feature = z.infer<typeof FeatureSchema>;
 export type Locus = z.infer<typeof LocusSchema>;
 export type IndexEntry = z.infer<typeof IndexEntrySchema>;
+export type Region = z.infer<typeof RegionSchema>;
+export type RegionGene = z.infer<typeof RegionGeneSchema>;
+export type Transcript = z.infer<typeof TranscriptSchema>;

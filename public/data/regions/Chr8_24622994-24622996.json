@@ -1,0 +1,4 @@
+{"assembly":"MSU7","chrom":"Chr8","locusId":"Chr8:24622994-24622996","regionEnd":24632996,"regionStart":24612994,"site":{"end":24622996,"start":24622994},"genes":[
+ {"end":24613587,"id":"LOC_Os08g38950","start":24613255,"strand":"+","transcripts":[{"cds":[[24613255,24613587]],"end":24613587,"exons":[[24613255,24613587]],"fivePrimeUtr":[],"id":"LOC_Os08g38950.1","introns":[],"start":24613255,"threePrimeUtr":[]}]},
+ {"end":24622832,"id":"LOC_Os08g38960","start":24621380,"strand":"-","transcripts":[{"cds":[[24621478,24622449]],"end":24622832,"exons":[[24621380,24622474],[24622569,24622832]],"fivePrimeUtr":[[24622450,24622474],[24622569,24622832]],"id":"LOC_Os08g38960.1","introns":[[24622475,24622568]],"start":24621380,"threePrimeUtr":[[24621380,24621477]]}]}
+]}

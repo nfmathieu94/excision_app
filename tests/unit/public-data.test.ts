@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DemosSchema, FeatureSchema, IndexEntrySchema, IndexSchema, LocusSchema, ManifestSchema, MpingSchema } from "@/core/schema";
+import { DemosSchema, FeatureSchema, IndexEntrySchema, IndexSchema, LocusSchema, ManifestSchema, MpingSchema, RegionSchema } from "@/core/schema";
 
 const DATA = "public/data";
 const FORBIDDEN =
@@ -71,6 +71,54 @@ describe("public data schema", () => {
       const variants = locus.variantsByPopulation[e.population] ?? [];
       expect(Array.isArray(variants)).toBe(true);
     }
+  });
+});
+
+describe("genome-browser region files", () => {
+  const regionsDir = join(DATA, "regions");
+  const regionFiles = readdirSync(regionsDir)
+    .filter((f) => f.endsWith(".json"))
+    .sort();
+
+  it("one region file per locus file, each matching the strict schema and its locus", () => {
+    expect(regionFiles).toEqual(locusFiles);
+    const failures: string[] = [];
+    for (const f of regionFiles) {
+      const r = RegionSchema.safeParse(readJson(join(regionsDir, f)));
+      if (!r.success) {
+        failures.push(`${f}: ${r.error.message.slice(0, 300)}`);
+        continue;
+      }
+      const locus = LocusSchema.parse(readJson(join(lociDir, f)));
+      const g = r.data;
+      if (g.locusId !== locus.locusId || g.chrom !== locus.chrom) failures.push(`${f}: locus mismatch`);
+      if (g.site.start !== locus.siteStart || g.site.end !== locus.siteEnd) failures.push(`${f}: site mismatch`);
+      if (g.regionStart > g.site.start || g.regionEnd < g.site.end) failures.push(`${f}: site outside region`);
+      for (const gene of g.genes) {
+        if (gene.end < g.regionStart || gene.start > g.regionEnd) failures.push(`${f}: ${gene.id} outside region`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("no region file carries the site's gene context", () => {
+    const leaks = regionFiles.filter((f) => FORBIDDEN.test(readFileSync(join(regionsDir, f), "utf8")));
+    expect(leaks).toEqual([]);
+  });
+
+  it("schema is strict and rejects derived or answer-like content", () => {
+    const base = readJson(join(regionsDir, regionFiles[0] as string)) as Record<string, unknown>;
+    expect(RegionSchema.safeParse(base).success).toBe(true);
+    expect(RegionSchema.safeParse({ ...base, siteFeatureClass: "CDS" }).success).toBe(false);
+    const tx = { id: "T.1", start: 10, end: 90, exons: [[10, 90]], cds: [[20, 80]], fivePrimeUtr: [[10, 19]], threePrimeUtr: [[81, 90]], introns: [] };
+    const gene = { id: "G", strand: "+", start: 10, end: 90, transcripts: [tx] };
+    const ok = { locusId: "Chr1:50-52", chrom: "Chr1", assembly: "MSU7", regionStart: 1, regionEnd: 100, site: { start: 50, end: 52 }, genes: [gene] };
+    expect(RegionSchema.safeParse(ok).success).toBe(true);
+    expect(RegionSchema.safeParse({ ...ok, genes: [{ ...gene, type: "1kb_upstream" }] }).success).toBe(false);
+    expect(RegionSchema.safeParse({ ...ok, genes: [{ ...gene, strand: "." }] }).success).toBe(false);
+    expect(RegionSchema.safeParse({ ...ok, genes: [{ ...gene, transcripts: [{ ...tx, intergenic: [[1, 9]] }] }] }).success).toBe(false);
+    expect(RegionSchema.safeParse({ ...ok, genes: [{ ...gene, transcripts: [{ ...tx, cds: [[80, 20]] }] }] }).success).toBe(false);
+    expect(RegionSchema.safeParse({ ...ok, regionStart: 60 }).success).toBe(false);
   });
 });
 
