@@ -72,6 +72,13 @@ These override the task text below where they conflict:
 - Feature strand may be `+`, `-` or `.` (intergenic).
 - Milestone 1 changes: `mottTrim(quals, cutoffError = DEFAULT_TRIM_CUTOFF /* 0.05 */)` — settings use
   `trimCutoff: 0.05` instead of `trimQ: 20`. `secondaryPeakRatios` uses a ±2-sample window.
+- **User decision 2026-12-14 (call policy = cautious):** lone substitutions → inconclusive (tentative complex);
+  events outside TSD±20 need quality ≥ 30 (`minFarEventQ`); 1-bp indels in homopolymers ≥ 6 (`minHomopolymerRun`)
+  outside TSD±20 → inconclusive; downstream mixing (≥ `maxMixedPositions` 3 mixed positions in event window) →
+  inconclusive; any event overlapping a masked parental variant that doesn't reproduce its ALT → inconclusive;
+  unaligned read tails (> 3 bases) before eventWin ± 30 → inconclusive. Event window = TSD ± 60.
+- **Controller decision 2026-12-14:** substitutions outside TSD±20 that accompany an indel are excluded from the
+  call/signature (`uncountedEvents`) with a note; within ±20 they still make `complex_footprint`.
 - **User decision 2026-12-13 (EG4 vs HEG4):** in populations whose variants carry both `HEG4` and `EG4` labels
   (Pop2, Pop3), the HEG4-side parent gets only variants labelled with **both** HEG4 and EG4; variants labelled with
   exactly one of them are **masked**. Pop1 (no EG4 labels) uses HEG4 labels as-is. Implement in Task 13's
