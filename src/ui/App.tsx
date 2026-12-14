@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { APP_NAME } from "@/core/meta";
 import { AbifError, parseAbif, type Trace } from "@/core/abif";
 import type { BaseRange } from "@/core/chromatogram";
@@ -11,14 +11,19 @@ export function App() {
   const [trace, setTrace] = useState<Trace | null>(null);
   const [trim, setTrim] = useState<BaseRange>({ start: 0, end: 0 });
   const [error, setError] = useState<string | null>(null);
+  const request = useRef(0); // ignore results from an older file if a newer one was picked meanwhile
 
   const openFile = async (file: File) => {
+    const id = ++request.current;
     try {
       const t = parseAbif(await file.arrayBuffer(), file.name);
+      if (id !== request.current) return;
       setTrace(t);
       setTrim(mottTrim(t.quals));
       setError(null);
     } catch (e) {
+      if (id !== request.current) return;
+      if (!(e instanceof AbifError)) console.error(e);
       setTrace(null);
       setError(e instanceof AbifError ? e.message : `Could not read ${file.name}.`);
     }
@@ -36,6 +41,7 @@ export function App() {
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) void openFile(f);
+            e.target.value = ""; // so picking the same file again still fires onChange
           }}
         />
       </label>

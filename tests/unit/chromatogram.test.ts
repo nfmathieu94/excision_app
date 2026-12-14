@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parseAbif } from "@/core/abif";
+import { mottTrim } from "@/core/trim";
 import {
   baseBoundary,
   baseRangeToX,
@@ -12,6 +15,10 @@ import {
   lettersFit,
   xToSample,
   zoomView,
+  defaultView,
+  traceScale,
+  nudgeTrim,
+  setTrimEdge,
 } from "@/core/chromatogram";
 import { synthesizeTrace } from "@/core/synthetic";
 
@@ -117,5 +124,103 @@ describe("view helpers", () => {
   it("zoomView never zooms in below a minimum span", () => {
     const v = zoomView({ start: 100, end: 110 }, 0.1, 1000, 8);
     expect(v.end - v.start).toBe(8);
+  });
+});
+
+const buf = readFileSync("tests/fixtures/abif/B_206_F_B07_061.ab1");
+const fixture = parseAbif(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "B_206_F_B07_061.ab1");
+const inkColumns = (pts: [number, number][], height: number) => pts.filter(([, y]) => y < height - 1).length;
+
+describe("fractional view starts (regression: one Zoom + click blanked the traces)", () => {
+  const t = synthesizeTrace("ACGT", { spacing: 10 });
+  it("draws signal when view.start is fractional and zoomed out", () => {
+    const g = chromatogramGeometry(t, { start: 0.5, end: 45.5 }, 20, 50);
+    const all = g.paths.flatMap((p) => p.points);
+    expect(inkColumns(all, 50)).toBeGreaterThan(0);
+  });
+  it("a zoomView of the fixture still has ink", () => {
+    const v = zoomView({ start: 0, end: 2000 }, 1 / 1.5, viewExtent(fixture));
+    expect(Number.isInteger(v.start)).toBe(false);
+    const g = chromatogramGeometry(fixture, v, 1000, 160);
+    for (const p of g.paths) expect(inkColumns(p.points, 160)).toBeGreaterThan(100);
+  });
+  it("zoomed-in interpolation reaches the top at a peak", () => {
+    const g = chromatogramGeometry(t, { start: 5, end: 15 }, 100, 50);
+    const a = g.paths.find((p) => p.base === "A")!.points;
+    expect(a[50]![1]).toBeCloseTo(0, 5); // sample 10 = A peak
+  });
+});
+
+describe("defaultView", () => {
+  const trim = mottTrim(fixture.quals);
+  for (const width of [1000, 375]) {
+    it(`shows readable letters and the trim start at width ${width}`, () => {
+      const v = defaultView(fixture, trim, width);
+      const g = chromatogramGeometry(fixture, v, width, 160);
+      expect(lettersFit(g.labels.length, width)).toBe(true);
+      expect(g.labels.some((l) => l.index === trim.start)).toBe(true);
+      expect(v.start).toBeGreaterThanOrEqual(0);
+      expect(v.end).toBeLessThanOrEqual(viewExtent(fixture));
+    });
+  }
+  it("caps the view at about 60 bases on very wide screens", () => {
+    const g = chromatogramGeometry(fixture, defaultView(fixture, trim, 4000), 4000, 160);
+    expect(g.labels.length).toBeLessThanOrEqual(62);
+  });
+});
+
+describe("traceScale (stable vertical scale)", () => {
+  const t = synthesizeTrace("ACGTACGT", { spacing: 10 });
+  const trim = { start: 2, end: 6 };
+  const withBlob = (() => {
+    const A = Int16Array.from(t.channels.A);
+    A[10] = 30000; // dye blob at base 0, outside the trim
+    return { ...t, channels: { ...t.channels, A } };
+  })();
+  it("ignores a big blob outside the trimmed region", () => {
+    expect(traceScale(withBlob, trim)).toBe(traceScale(t, trim));
+    expect(traceScale(t, trim)).toBeCloseTo(1000, -1);
+  });
+  it("gives the same y for the same sample in two different views", () => {
+    const scale = traceScale(withBlob, trim);
+    const y = (start: number) => {
+      const g = chromatogramGeometry(withBlob, { start, end: start + 40 }, 40, 50, scale);
+      return g.paths.find((p) => p.base === "G")!.points[30 - start]![1]; // G peak at sample 30
+    };
+    expect(y(0)).toBeCloseTo(y(10), 5);
+  });
+  it("clips peaks taller than the scale at the top (y >= 0)", () => {
+    const g = chromatogramGeometry(withBlob, { start: 0, end: 40 }, 40, 50, 1000);
+    for (const p of g.paths) for (const [, yy] of p.points) expect(yy).toBeGreaterThanOrEqual(0);
+  });
+  it("falls back to all bases when the trim is empty", () => {
+    expect(traceScale(t, { start: 0, end: 0 })).toBeGreaterThan(1);
+  });
+});
+
+describe("trim editing", () => {
+  it("nudgeTrim moves one edge and clamps to the read", () => {
+    expect(nudgeTrim({ start: 3, end: 8 }, "start", -1, 10)).toEqual({ start: 2, end: 8 });
+    expect(nudgeTrim({ start: 0, end: 8 }, "start", -1, 10)).toEqual({ start: 0, end: 8 });
+    expect(nudgeTrim({ start: 3, end: 10 }, "end", 1, 10)).toEqual({ start: 3, end: 10 });
+  });
+  it("nudgeTrim keeps start < end", () => {
+    expect(nudgeTrim({ start: 7, end: 8 }, "start", 1, 10)).toEqual({ start: 7, end: 8 });
+    expect(nudgeTrim({ start: 7, end: 8 }, "end", -1, 10)).toEqual({ start: 7, end: 8 });
+  });
+  it("setTrimEdge places an edge at a boundary index, keeping start < end", () => {
+    expect(setTrimEdge({ start: 3, end: 8 }, "start", 9, 10)).toEqual({ start: 7, end: 8 });
+    expect(setTrimEdge({ start: 3, end: 8 }, "end", 1, 10)).toEqual({ start: 3, end: 4 });
+    expect(setTrimEdge({ start: 3, end: 8 }, "end", 12, 10)).toEqual({ start: 3, end: 10 });
+  });
+  it("an empty trim can be opened by moving the end", () => {
+    expect(nudgeTrim({ start: 0, end: 0 }, "end", 1, 10)).toEqual({ start: 0, end: 1 });
+  });
+});
+
+describe("highlight span", () => {
+  it("baseRangeToX works with a fractional, scrolled view", () => {
+    const t = synthesizeTrace("ACGT", { spacing: 10 });
+    expect(baseRangeToX(t, { start: 2, end: 3 }, { start: 10.5, end: 40.5 }, 60)).toEqual([29, 49]);
   });
 });

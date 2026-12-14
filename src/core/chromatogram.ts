@@ -37,9 +37,16 @@ export const xToSample = (view: View, width: number, x: number): number =>
  * Pure layout: trace samples [view.start, view.end) → pixel polylines + base labels.
  * Zoomed out (≥ 1 sample per pixel): each column takes the max over its samples so peaks are never lost.
  * Zoomed in (< 1 sample per pixel): linear interpolation, so curves stay smooth rather than stair-stepped.
- * Heights are scaled to the tallest point in the view.
+ * Heights are scaled to `scale` (signal value drawn at full height; taller peaks are clipped at the top).
+ * Pass traceScale(t, trim) for a scale that stays put while scrolling; without it, the tallest point in view.
  */
-export function chromatogramGeometry(t: Trace, view: View, width: number, height: number): ChromatogramGeometry {
+export function chromatogramGeometry(
+  t: Trace,
+  view: View,
+  width: number,
+  height: number,
+  scale?: number,
+): ChromatogramGeometry {
   const span = Math.max(1, view.end - view.start);
   const w = Math.max(0, Math.floor(width));
   const cols = BASES.map((b) => {
@@ -53,8 +60,9 @@ export function chromatogramGeometry(t: Trace, view: View, width: number, height
         const f = s - s0;
         out[x] = at(s0) * (1 - f) + at(s0 + 1) * f;
       } else {
-        const s0 = view.start + Math.floor((x * span) / w);
-        const s1 = Math.max(s0 + 1, view.start + Math.floor(((x + 1) * span) / w));
+        // Floor *after* adding view.start: zoom/scroll can make view.start fractional, and ch[372.5] is undefined.
+        const s0 = Math.floor(view.start + (x * span) / w);
+        const s1 = Math.max(s0 + 1, Math.floor(view.start + ((x + 1) * span) / w));
         let m = 0;
         for (let s = s0; s < s1; s++) m = Math.max(m, at(s));
         out[x] = m;
@@ -63,11 +71,12 @@ export function chromatogramGeometry(t: Trace, view: View, width: number, height
     return out;
   });
   let max = 1;
-  for (const c of cols) for (const v of c) if (v > max) max = v;
+  if (scale !== undefined) max = Math.max(1, scale);
+  else for (const c of cols) for (const v of c) if (v > max) max = v;
   return {
     paths: BASES.map((b, k) => ({
       base: b,
-      points: Array.from(cols[k]!, (v, x) => [x, height - (v / max) * height] as [number, number]),
+      points: Array.from(cols[k]!, (v, x) => [x, Math.max(0, height - (v / max) * height)] as [number, number]),
     })),
     labels: t.peaks.flatMap((p, i) => {
       if (p < view.start || p >= view.end) return [];
@@ -160,3 +169,46 @@ export function zoomView(view: View, factor: number, length: number, minSpan = 1
   const span = Math.max(minSpan, (view.end - view.start) * factor);
   return clampView({ start: centre - span / 2, end: centre + span / 2 }, length);
 }
+
+/**
+ * Vertical scale that does not jump while scrolling: the 99th percentile of called-peak heights (tallest
+ * channel at each peak) inside the kept region, so dye blobs in the trimmed-off ends don't flatten the rest.
+ * Falls back to all bases when the trim is empty.
+ */
+export function traceScale(t: Trace, trim: BaseRange): number {
+  const n = t.peaks.length;
+  const [lo, hi] = trim.end > trim.start ? [Math.max(0, trim.start), Math.min(n, trim.end)] : [0, n];
+  const heights: number[] = [];
+  for (let i = lo; i < hi; i++) {
+    const p = t.peaks[i] ?? 0;
+    heights.push(Math.max(...BASES.map((b) => t.channels[b][p] ?? 0)));
+  }
+  if (heights.length === 0) return 1;
+  heights.sort((a, b) => a - b);
+  return Math.max(1, heights[Math.floor(0.99 * (heights.length - 1))] ?? 1);
+}
+
+/**
+ * Starting view: about two bases before the trim start, wide enough that base letters are readable
+ * (minPx * 1.5 px per base), at most 60 bases.
+ */
+export function defaultView(t: Trace, trim: BaseRange, width: number, minPx = 9): View {
+  const sp = meanSpacing(t) || 1;
+  const bases = Math.min(60, Math.max(1, Math.floor(width / (minPx * 1.5))));
+  const start = baseBoundary(t, trim.start) - 2 * sp;
+  return clampView({ start, end: start + bases * sp }, viewExtent(t));
+}
+
+/** Put one trim edge at boundary index `index` (0..n), keeping 0 ≤ start < end ≤ n where possible. */
+export function setTrimEdge(trim: BaseRange, which: "start" | "end", index: number, n: number): BaseRange {
+  if (which === "start") {
+    const start = Math.min(Math.max(0, index), trim.end - 1);
+    return start < 0 ? trim : { start, end: trim.end };
+  }
+  const end = Math.max(Math.min(n, index), trim.start + 1);
+  return end > n ? trim : { start: trim.start, end };
+}
+
+/** Move one trim edge by `delta` bases (keyboard/touch control). */
+export const nudgeTrim = (trim: BaseRange, which: "start" | "end", delta: number, n: number): BaseRange =>
+  setTrimEdge(trim, which, trim[which] + delta, n);
