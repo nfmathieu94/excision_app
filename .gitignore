@@ -17,8 +17,7 @@ __pycache__/
 !.pixi/config.toml
 
 # Private derived data and outputs
-private/
+/private
 # ...but tests/private/ holds committed tests that only run where input/ exists
-!tests/private/
 results/
 logs/
