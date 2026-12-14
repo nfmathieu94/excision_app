@@ -709,3 +709,23 @@ describe("classifyEntry — real Pop1 empty-window locus", () => {
     expect(rebuilt.length).toBe(a.empty.seq.length - 3);
   });
 });
+
+// Found by the private concordance run (Task 19, 2026-12-13): on Pop3|B_94|Chr9:21287939 four uncounted
+// substitutions on variant-inserted bases (null gpos) were all reported as "position 21287953" with different
+// distances. Notes must locate such a base like describeEvent does ("the base k bp past position P").
+describe("concordance finding: notes on bases without a genome coordinate", () => {
+  const ref = RIGHT[30]!;
+  const v = mkLocus(LEFT, RIGHT, [{ pos: gposOf(TE + 30), ref, alts: [ref + "CGTAC"], parents: ["HEG4"], partial: false }]);
+  // OPEN BUG (reported, not yet fixed): classify.ts builds this note from e.genomicPos only. Turn it.fails back into
+  // it when fixed. The substitution-only reason ("positions …") has the same omission.
+  it.fails("an uncounted substitution on a variant-inserted base names its offset, not just the anchor", () => {
+    const k = TE + 33; // 3rd inserted base (anchor TE+30, gposOffset 3)
+    const p = v.a.empty.seq.slice(TS - 300, TE + 305);
+    const subbed = p.slice(0, k - R0) + (p[k - R0] === "G" ? "C" : "G") + p.slice(k - R0 + 1);
+    const read = subbed.slice(0, TS - 3 - R0) + subbed.slice(TS - R0);
+    const r = classifyRead(synthesizeTrace(read), v.a);
+    expect(r.uncountedEvents).toHaveLength(1);
+    expect(r.uncountedEvents[0]!.gposOffset).toBe(3);
+    expect(r.notes.join(" | ")).toMatch(new RegExp(`3 bp past position ${gposOf(TE + 30)}`));
+  });
+});
