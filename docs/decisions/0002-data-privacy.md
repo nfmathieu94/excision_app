@@ -1,6 +1,6 @@
 # 0002 Data privacy: public/private split
 
-- **Date:** 2026-12-14 (decision made 2026-12-13)
+- **Date:** 2026-12-14 (decision made 2026-12-13; site gene context made private 2026-12-15)
 - **Status:** accepted
 
 ## Decision
@@ -13,16 +13,27 @@
 
 ## Public vs private
 - **Public** (students need it to pick a site and align): population, line, parents, donor parents, locus
-  geometry, MSU7 window sequence, parental variants, gene features, site feature class and genes.
+  geometry, MSU7 window sequence, parental variants, and gene-model features only (`gene`, `mRNA`, `exon`, `CDS`,
+  `five_prime_UTR`, `three_prime_UTR`, `intron`). Index labels are `line | chrom:site_start` only.
 - **Private** (answer columns, `ANSWER_COLS` in `prep_data.py`): `call_status`, `quality`, `support_reads`,
   `insertion_reads`, `footprint_status`, `footprint_signature`, `footprint_net_indel_bp`, `kmer_validation`,
   `analysis_flag`, `in_cohort`, `expected_excised_bp`, `lines_excised_at_locus`, and `dropdown_label` (it embeds
-  the footprint and quality). Also private: student names and sheet notes from the traces table.
+  the footprint and quality), `site_feature_class` and `site_genes`. Also private: student names and sheet notes
+  from the traces table.
+- **Site gene context is private (user decision, 2026-12-15).** Students must work out where a site lies relative
+  to genes (CDS, intron, UTR, N kb up/downstream, intergenic) from the gene-model features. So
+  `site_feature_class`/`site_genes` go only to the answer key, and derived feature rows (`1kb_upstream` …
+  `5kb_downstream`, `intergenic`) are dropped from `loci/*.json` (`GENE_MODEL_TYPES` in `prep_data.py`; the run log
+  counts the dropped rows). The UI says only "Where is this site relative to genes? You'll find out in the genome
+  view."
 - The app never sees an answer; it computes its own call. Students record theirs before the reveal (see 0004).
 
 ## Guard
 - `tests/unit/public-data.test.ts` fails if `public/data` contains signatures, call statuses, student names or
-  sheet notes.
+  sheet notes, or (also in `public/demo`) `siteFeatureClass`, `siteGenes`, `Nkb_upstream/downstream` or
+  `"intergenic"`.
+- `src/core/schema.ts`: `IndexEntrySchema` is strict without the gene-context fields; `FeatureSchema.type` is an
+  enum of the 7 gene-model types, so a derived type cannot re-enter public data.
 - `.gitignore` excludes `input`, `/private`, `results/`, `logs/`. `tests/private/` holds committed tests that only
   run where `input/` exists (skipped in CI).
 
