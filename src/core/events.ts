@@ -209,6 +209,23 @@ export function extractEvents(aln: Alignment, read: string, a: AlleleLike, win: 
   return out;
 }
 
+/**
+ * Read bases supporting an event over EVERY equivalent placement (an indel in a repeat can sit anywhere in it, so a
+ * quality check on one placement alone could miss the bad base). Uses the same read-aware stepping as
+ * normalization: walk left to the leftmost placement, then right until it stops (not past allele index `ceil`,
+ * default ref.length). Insertion/substitution: [leftmost.readStart, rightmost.readEnd); deletion: the read bases
+ * flanking the gap at every placement, [leftmost.readStart − 1, rightmost.readStart + 1). Unclamped.
+ */
+export function equivalentReadSpan(e: RawEvent, ref: string, read: string, ceil = ref.length): { start: number; end: number } {
+  const rs = e.readStart ?? 0;
+  if (e.type === "X") return { start: rs, end: e.readEnd ?? rs + 1 };
+  const left = leftNormalize(e, ref, 0, read);
+  let right: RawEvent = left;
+  for (let nxt = stepRight(right, ref, ceil, read); nxt; nxt = stepRight(right, ref, ceil, read)) right = nxt;
+  const l0 = left.readStart ?? rs, r0 = right.readStart ?? rs;
+  return e.type === "D" ? { start: l0 - 1, end: r0 + 1 } : { start: l0, end: right.readEnd ?? r0 + e.length };
+}
+
 /** True when some event's position is not exactly expressible in the pipeline notation (gposOffset != 0). */
 export const signatureIsApproximate = (events: Pick<FootprintEvent, "pipelineRepresentable">[]) =>
   events.some((e) => !e.pipelineRepresentable);

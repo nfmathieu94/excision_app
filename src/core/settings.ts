@@ -20,8 +20,9 @@ export interface AnalysisSettings {
   /** Lowest acceptable Phred quality at an event whose allele span lies entirely outside TSD ± qualityFlank (far
    *  events are rarer as real footprints, so they need stronger evidence). */
   minFarEventQ: number;
-  /** An indel inside a homopolymer run at least this long, outside TSD ± qualityFlank, is treated as a likely
-   *  sequencing slip (inconclusive); inside TSD ± qualityFlank it is still called, with a note. */
+  /** An indel of any length (not only 1 bp — deliberately cautious) whose bases all lie in a homopolymer run at
+   *  least this long is treated as a likely sequencing slip: inconclusive outside TSD ± qualityFlank; inside it the
+   *  call stands, with a note. */
   minHomopolymerRun: number;
   /** Highest acceptable secondary/primary peak ratio in the quality window and at every reported event. */
   maxSecondaryRatio: number;

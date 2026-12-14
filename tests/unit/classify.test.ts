@@ -578,6 +578,80 @@ describe("cautious policy: downstream mixing", () => {
   });
 });
 
+// Re-review: per-event checks must cover every equivalent placement of an indel.
+describe("review 2: event quality over all equivalent placements", () => {
+  // Right flank with AAGG|TGAA at TE+36..TE+43 (insertion point TE+40) and ACTCTG at TE+38..TE+43.
+  const gIns = mkLocus(LEFT, RIGHT.slice(0, 35) + "CAAGGTGAAC" + RIGHT.slice(45));
+  const ct = mkLocus(LEFT, RIGHT.slice(0, 38) + "ACTCTG" + RIGHT.slice(44));
+  const gRead = (() => { const k = TE + 40 - R0; return gIns.p.slice(0, k) + "G" + gIns.p.slice(k); })();
+  const ctRead = ct.d(TE + 41, TE + 43);
+
+  it("G inserted into AAGG|TGAA at TSD+40 on Q40 bases → confident insertion (control)", () => {
+    const r = classifyRead(synthesizeTrace(gRead), gIns.a);
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("insertion_footprint");
+  });
+
+  it("same insertion with Q22 on the inserted base (not the left-normalized one) → inconclusive", () => {
+    const quals = Array<number>(gRead.length).fill(40);
+    quals[TE + 40 - R0] = 22;
+    const r = classifyRead(synthesizeTrace(gRead, { quals }), gIns.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(/quality score 22 \(need at least 30 this far from the site\)/);
+  });
+
+  it("CT deleted from CTCT at TSD+40 on Q40 bases → confident deletion (control)", () => {
+    const r = classifyRead(synthesizeTrace(ctRead), ct.a);
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("deletion_footprint");
+  });
+
+  it("same deletion with Q22 at the actual gap → inconclusive", () => {
+    const quals = Array<number>(ctRead.length).fill(40);
+    quals[TE + 43 - R0 - 2] = 22; // read base right after the real gap (allele TE+43)
+    const r = classifyRead(synthesizeTrace(ctRead, { quals }), ct.a);
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(/quality score 22 \(need at least 30 this far from the site\)/);
+  });
+});
+
+describe("review 2: far substitutions alongside an indel", () => {
+  const subAt = (idx: number, read: string) => {
+    const k = idx - R0;
+    return read.slice(0, k) + (read[k] === "G" ? "C" : "G") + read.slice(k + 1);
+  };
+
+  it("3-bp deletion at the TSD + Q35 substitution 45 bp away → deletion_footprint with a note", () => {
+    const read = subAt(TS - 45, del(TS - 3, TS));
+    const quals = Array<number>(read.length).fill(40);
+    quals[TS - 45 - R0] = 35;
+    const r = run(read, { quals });
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("deletion_footprint");
+    expect(r.signature).toBe(`${gposOf(leftmostDeletion(SEQ, TS - 3, 3))}_D_3`);
+    expect(r.notes).toContain(`A single changed base 44 bp from the site (position ${gposOf(TS - 45)}) was not counted; it may be an unlisted difference between the parents or a sequencing error.`);
+  });
+
+  it("a lone far substitution is still inconclusive", () => {
+    const r = run(subAt(TS - 45, PRECISE));
+    expect(r.call).toBe("inconclusive");
+    expect(r.tentativeCall).toBe("complex_footprint");
+    expect(reasonsText(r)).toMatch(/The only change is a single changed base/);
+  });
+});
+
+describe("review 2: mixed-position reason is not repeated for event bases", () => {
+  it("overlapping peaks only on an insertion's bases → one per-event reason, no downstream-mixture reason", () => {
+    const k = TE + 40 - R0;
+    const read = PRECISE.slice(0, k) + "CGT" + PRECISE.slice(k);
+    const mixedAt: Record<number, string> = { [k]: "A", [k + 1]: "A", [k + 2]: "C" };
+    const r = run(read, { mixedAt, mixedFraction: 0.6 });
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(/sits on overlapping peaks/);
+    expect(reasonsText(r)).not.toMatch(/mixture of DNA molecules/);
+  });
+});
+
 describe("classifyEntry", () => {
   it("wraps donor + allele building and classifies", () => {
     const r = classifyEntry({ trace: synthesizeTrace(del(TS - 3, TS)), locus, entry, mping: MPING });

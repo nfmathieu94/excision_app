@@ -19,9 +19,13 @@
 // Cautious policy (user decision 2026-12-13):
 // - substitution-only evidence (every non-variant event is X) → inconclusive (tentativeCall stays complex);
 // - events entirely outside TSD ± qualityFlank need quality ≥ minFarEventQ instead of minJunctionQ;
-// - an indel whose bases all lie in a homopolymer run ≥ minHomopolymerRun (an insertion: inserted bases equal the
-//   run base, insertion point inside or next to the run) → inconclusive when outside TSD ± qualityFlank, a note
-//   when inside (footprints often sit there);
+// - an indel of ANY length (more cautious than 1-bp slips only) whose bases all lie in a homopolymer run
+//   ≥ minHomopolymerRun (an insertion: inserted bases equal the run base, insertion point inside or next to the
+//   run) → inconclusive when outside TSD ± qualityFlank, a note when inside (footprints often sit there);
+// - a substitution entirely outside TSD ± qualityFlank next to an indel is left out of the call and signature
+//   (uncountedEvents + a note); substitutions inside ±qualityFlank with an indel make complex_footprint;
+// - per-event quality/secondary/N checks cover the read bases of every equivalent placement of an indel
+//   (equivalentReadSpan), so normalization cannot slide an event off a bad base;
 // - mixed peaks at ≥ maxMixedPositions positions in the event window → inconclusive.
 // Events overlapping a masked parental variant are labelled knownVariant and excluded from the call.
 // Unchanged insertion: the alignment crosses an element boundary with ≥ minAnchor on both sides (rice flank and
@@ -29,7 +33,7 @@
 import type { Trace } from "./abif";
 import { AlleleBuildError, buildExpectedAlleles, donorForEntry, type Allele, type ExpectedAlleles, type MaskedVariant } from "./alleles";
 import { localAlign, type Alignment } from "./align";
-import { extractEvents, readIntervalForTarget, signatureIsApproximate, toSignature, type FootprintEvent, type Window } from "./events";
+import { equivalentReadSpan, extractEvents, readIntervalForTarget, signatureIsApproximate, toSignature, type FootprintEvent, type Window } from "./events";
 import type { IndexEntry, Locus } from "./schema";
 import { orientRead, type OrientedRead } from "./sequence";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "./settings";
@@ -77,6 +81,8 @@ export interface CallResult {
   events: FootprintEvent[];
   /** Differences at known parental variant positions (knownVariant: true); ignored by the call. */
   knownVariantEvents: FootprintEvent[];
+  /** Substitutions outside TSD ± qualityFlank that accompany an indel; reported in notes, not in the call. */
+  uncountedEvents: FootprintEvent[];
   /** Pipeline notation of `events` ("Perfect" when none; "" when no empty-allele call was made). */
   signature: string;
   donor: string | null;
@@ -148,11 +154,6 @@ function windowReadSpan(aln: Alignment, win: Window): Span | null {
   return { start: r.start - GAP_FLANK_BASES, end: r.start + GAP_FLANK_BASES };
 }
 
-/** Read bases that support an event: inserted/substituted bases, or the two bases flanking a deletion gap. */
-const eventReadSpan = (e: FootprintEvent): Span => {
-  const rs = e.readStart ?? 0;
-  return e.type === "D" ? { start: rs - 1, end: rs + 1 } : { start: rs, end: e.readEnd ?? rs + 1 };
-};
 
 /** Fraction of alignment columns outside `excl` that are matches (N in the read counts as a match). */
 function columnIdentity(aln: Alignment, read: string, ref: string, excl: Window | null): number {
@@ -272,7 +273,7 @@ const NO_METRICS = (trimmedLength: number): CallMetrics =>
 function baseResult(trace: Trace, trim: Span): CallResult {
   const t = { start: trim.start, end: trim.end };
   return {
-    call: "inconclusive", tentativeCall: "inconclusive", reasons: [], notes: [], events: [], knownVariantEvents: [],
+    call: "inconclusive", tentativeCall: "inconclusive", reasons: [], notes: [], events: [], knownVariantEvents: [], uncountedEvents: [],
     signature: "", donor: null, alleles: null, trim: t,
     reads: { forward: orientRead(trace, t, "forward"), reverse: orientRead(trace, t, "reverse") },
     candidates: [], best: null, metrics: NO_METRICS(Math.max(0, t.end - t.start)),
@@ -368,9 +369,13 @@ export function classifyRead(
   const all = extractEvents(aln, read.seq, allele, eventWin);
   const isKnown = (e: FootprintEvent) => sites.some((m) => eventOverlaps(e, m.wide) && matchesAlt(e, m, allele));
   const knownVariantEvents = all.filter(isKnown).map((e) => ({ ...e, knownVariant: true }));
-  const events = all.filter((e) => !isKnown(e));
-  if (events.some((e) => sites.some((m) => eventOverlaps(e, m.wide))))
+  const nonVariant = all.filter((e) => !isKnown(e));
+  if (nonVariant.some((e) => sites.some((m) => eventOverlaps(e, m.wide))))
     reasons.push("This change overlaps a place where the two parent strains already differ, so the app can't tell a footprint from the parental difference.");
+  // Cautious policy: next to an indel, a substitution entirely outside TSD ± qualityFlank is not part of the call.
+  const hasIndel = nonVariant.some((e) => e.type !== "X");
+  const uncountedEvents = hasIndel ? nonVariant.filter((e) => e.type === "X" && outsideWindow(e, qualWin)) : [];
+  const events = nonVariant.filter((e) => !uncountedEvents.includes(e));
 
   const qSpan = windowReadSpan(aln, qualWin);
   const q = qSpan ? summarize(read, qSpan) : null;
@@ -379,7 +384,7 @@ export function classifyRead(
   const blamed = noBlame();
   if (qSpan && qReasons.length) blame(read, qSpan, s, blamed);
   for (const e of events) {
-    const sp = eventReadSpan(e);
+    const sp = equivalentReadSpan(e, allele.seq, read.seq);
     const what = describeEvent(e, allele);
     if (sp.start - aln.queryStart < END_MARGIN_BASES || aln.queryEnd - sp.end < END_MARGIN_BASES)
       reasons.push(`The ${what} is too close to the end of the matching part of the read to judge.`);
@@ -415,8 +420,9 @@ export function classifyRead(
 
   // Mixtures can start beyond the quality window (e.g. a heterozygous indel downstream of the site).
   const evSpan = readIntervalForTarget(aln, eventWin);
-  let mixed = 0;
-  for (let k = evSpan.start; k < evSpan.end; k++) if ((read.secondary[k] ?? 1) > s.maxSecondaryRatio) mixed++;
+  let mixed = 0; // positions not already reported by the window or per-event checks
+  for (let k = evSpan.start; k < evSpan.end; k++)
+    if (!blamed.sec.has(k) && (read.secondary[k] ?? 1) > s.maxSecondaryRatio) mixed++;
   const windowMixed = q !== null && q.maxSec > s.maxSecondaryRatio;
   if (mixed >= s.maxMixedPositions && !windowMixed)
     reasons.push(`Overlapping peaks downstream of the site suggest a mixture of DNA molecules (${mixed} positions with a second peak above ${pct(s.maxSecondaryRatio)} of the main one).`);
@@ -429,13 +435,15 @@ export function classifyRead(
     notes.push(knownVariantEvents.length === 1
       ? "1 difference sits where the two parent strains are already known to differ, so it was not counted as a footprint."
       : `${knownVariantEvents.length} differences sit where the two parent strains are already known to differ, so they were not counted as footprints.`);
+  for (const e of uncountedEvents)
+    notes.push(`A single changed base ${distanceFromTsd(e, tsd)} bp from the site (position ${e.genomicPos}) was not counted; it may be an unlisted difference between the parents or a sequencing error.`);
   if (signatureIsApproximate(events))
     notes.push("Part of this footprint falls on bases without a genome coordinate, so the written signature is approximate.");
 
   const tentativeCall = typeFromEvents(events);
   return {
     ...base, call: reasons.length ? "inconclusive" : tentativeCall, tentativeCall, reasons, notes, events,
-    knownVariantEvents, signature: toSignature(events), candidates, best,
+    knownVariantEvents, uncountedEvents, signature: toSignature(events), candidates, best,
     metrics: { trimmedLength: n, scoreMargin, flankIdentity: fid, minJunctionQ: q?.minQ ?? null, maxJunctionSecondary: q?.maxSec ?? null },
   };
 }
