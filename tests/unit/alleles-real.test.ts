@@ -26,7 +26,8 @@ const hamming = (a: string, b: string) =>
 const netLength = (vs: { ref: string; alts: string[] }[]) =>
   vs.reduce((s, v) => s + v.alts[0]!.length - v.ref.length, 0);
 
-describe("expected alleles on all real loci", () => {
+// Reads every locus file: can exceed the 5 s default on a loaded node.
+describe("expected alleles on all real loci", { timeout: 30_000 }, () => {
   it("EG4 populations in the data match POPULATIONS_WITH_EG4", () => {
     const withEg4 = new Set<string>();
     for (const l of loci.values())
