@@ -70,6 +70,12 @@ These override the task text below where they conflict:
 - Task 13: signature becomes `buildExpectedAlleles(locus, population, parent, mping)`; variants are
   `locus.variantsByPopulation[population] ?? []`; `partial` variants are always masked, never applied.
 - Feature strand may be `+`, `-` or `.` (intergenic).
+- Milestone 1 changes: `mottTrim(quals, cutoffError = DEFAULT_TRIM_CUTOFF /* 0.05 */)` — settings use
+  `trimCutoff: 0.05` instead of `trimQ: 20`. `secondaryPeakRatios` uses a ±2-sample window.
+- **User decision 2026-12-13 (EG4 vs HEG4):** in populations whose variants carry both `HEG4` and `EG4` labels
+  (Pop2, Pop3), the HEG4-side parent gets only variants labelled with **both** HEG4 and EG4; variants labelled with
+  exactly one of them are **masked**. Pop1 (no EG4 labels) uses HEG4 labels as-is. Implement in Task 13's
+  `applyVariants` as an `isAppliedFor(variant, parent, population)` rule with tests.
 
 ---
 
