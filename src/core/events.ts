@@ -17,19 +17,38 @@
 // - An insertion at allele index 0 has no base before it: it anchors on the first coordinate to the right with a
 //   negative offset (-1 when gpos[0] is set). Local alignments never start with a gap, so this does not arise from
 //   localAlign; it is defined for completeness.
-// - gposOffset is not representable in the pipeline signature; toSignature writes genomicPos only.
+// - gposOffset is not representable in the pipeline signature; toSignature writes genomicPos only, so
+//   pipelineRepresentable = (gposOffset === 0) and signatureIsApproximate(events) flags such signatures.
 //
-// Normalization: indels are moved to their leftmost equivalent placement, but never through a neighbouring event
-// (the stretch between neighbours is matches only) and never out of the junction window: the reported placement is
-// the leftmost one that still overlaps the window. An event is kept when ANY equivalent placement overlaps the
-// window (so a repeat indel the aligner put just left of the window is not lost).
+// Normalization (events placed left to right, so each event's floor is the PREVIOUS event's FINAL end):
+// - Each indel moves to its leftmost equivalent placement, never through the previous (already placed) event; the
+//   stretch between neighbours is matches only. Insertion shifts are checked against the read in both directions
+//   (an N in the read blocks them).
+// - Same-type indels that end up touching are merged (two 1-bp deletions in one A run become one 2-bp deletion;
+//   insertions at one point are concatenated) and the merge is re-normalized. This keeps every base: without it a
+//   window could see only one of two deletions that are interchangeable within the run.
+// - A deletion and an insertion that would end up touching (e.g. delete one A, insert one A in the same run) are
+//   NOT normalized: both stay at the aligner placement and are marked coupled (the pair is kept or dropped
+//   together; it is kept when either member overlaps the window, so one member may lie outside it). When the
+//   earlier member is itself a merge, it keeps its normalized placement.
+// - Window: the reported placement of an uncoupled event is the leftmost equivalent placement that still overlaps
+//   the window (right shifts are bounded by the next event's placement). An event is kept when ANY equivalent
+//   placement overlaps (so a repeat indel the aligner put just left of the window is not lost).
 // Window overlap: D/X overlap [win.start, win.end) by at least one base; I is kept when its insertion point lies in
 // [win.start, win.end] (an insertion directly before the first or after the last window base counts).
 import type { Alignment } from "./align";
 import { isACGT } from "./sequence";
 
 export interface RawEvent { type: "D" | "I" | "X"; alleleStart: number; length: number; seq: string; readStart?: number; readEnd?: number }
-export interface FootprintEvent extends RawEvent { genomicPos: number; gposOffset: number; knownVariant?: boolean }
+export interface FootprintEvent extends RawEvent {
+  genomicPos: number;
+  gposOffset: number;
+  /** gposOffset === 0: genomicPos alone locates the event, so the pipeline notation is exact. */
+  pipelineRepresentable: boolean;
+  /** Deletion/insertion pair left at the aligner placement because normalization would make them touch. */
+  coupled: boolean;
+  knownVariant?: boolean;
+}
 export type AlleleLike = { seq: string; gpos: (number | null)[] };
 export type Window = { start: number; end: number };
 
@@ -51,16 +70,24 @@ function stepLeft(e: RawEvent, ref: string, floor: number, read?: string): RawEv
   return shift({ ...e, alleleStart: p - 1, seq: last + e.seq.slice(0, -1) });
 }
 
-/** One step right (null if it cannot move); `ceil` = first allele index occupied by the next event (or ref.length). */
-function stepRight(e: RawEvent, ref: string, ceil: number): RawEvent | null {
+/**
+ * One step right (null if it cannot move); `ceil` = first allele index occupied by the next event (or ref.length).
+ * Read-aware for I when `read` is given, like stepLeft.
+ */
+function stepRight(e: RawEvent, ref: string, ceil: number, read?: string): RawEvent | null {
   const p = e.alleleStart;
   if (e.type === "X") return null;
+  const shift = (x: RawEvent): RawEvent => ({
+    ...x, ...(x.readStart !== undefined ? { readStart: x.readStart + 1 } : {}),
+    ...(x.readEnd !== undefined ? { readEnd: x.readEnd + 1 } : {}),
+  });
   if (e.type === "D") {
     if (p + e.length >= ceil || ref[p] !== ref[p + e.length]) return null;
-    return { ...e, alleleStart: p + 1, seq: ref.slice(p + 1, p + 1 + e.length) };
+    return shift({ ...e, alleleStart: p + 1, seq: ref.slice(p + 1, p + 1 + e.length) });
   }
   if (p >= ceil || ref[p] !== e.seq[0]) return null;
-  return { ...e, alleleStart: p + 1, seq: e.seq.slice(1) + ref[p] };
+  if (read !== undefined && e.readEnd !== undefined && read[e.readEnd] !== ref[p]) return null;
+  return shift({ ...e, alleleStart: p + 1, seq: e.seq.slice(1) + ref[p] });
 }
 
 /** Shift an indel to its leftmost equivalent placement, not below allele index `floor` (default 0). */
@@ -111,33 +138,80 @@ function rawEvents(aln: Alignment, read: string, ref: string): RawEvent[] {
 }
 
 const endOf = (e: RawEvent) => e.alleleStart + (e.type === "I" ? 0 : e.length);
+const isGap = (e: RawEvent) => e.type !== "X";
+
+type Placed = RawEvent & { coupled: boolean; orig?: RawEvent };
+
+/** Sequential left placement with same-type merging and D/I coupling (see header). */
+function place(raw: RawEvent[], ref: string, read: string): Placed[] {
+  const placed: Placed[] = [];
+  for (const e of raw) {
+    let cur: Placed = { ...e, coupled: false, orig: e };
+    for (;;) {
+      const prev = placed[placed.length - 1];
+      cur = leftNormalize(cur, ref, prev ? endOf(prev) : 0, read);
+      if (!prev || !isGap(prev) || !isGap(cur) || cur.alleleStart !== endOf(prev)) break;
+      if (prev.type === cur.type && !prev.coupled) {
+        placed.pop();
+        cur = prev.type === "D"
+          ? { type: "D", alleleStart: prev.alleleStart, length: prev.length + cur.length,
+              seq: ref.slice(prev.alleleStart, prev.alleleStart + prev.length + cur.length),
+              readStart: prev.readStart, readEnd: prev.readEnd, coupled: false }
+          : { type: "I", alleleStart: prev.alleleStart, length: prev.length + cur.length, seq: prev.seq + cur.seq,
+              readStart: prev.readStart, readEnd: cur.readEnd, coupled: false };
+        continue; // re-normalize the merge against the event before it
+      }
+      if (prev.type !== cur.type) {
+        if (prev.orig) placed[placed.length - 1] = { ...prev.orig, coupled: true, orig: prev.orig };
+        else placed[placed.length - 1] = { ...prev, coupled: true };
+        cur = cur.orig ? { ...cur.orig, coupled: true, orig: cur.orig } : { ...cur, coupled: true };
+      }
+      break;
+    }
+    placed.push(cur);
+  }
+  return placed;
+}
+
+const overlapsWindow = (e: RawEvent, win: Window) =>
+  e.type === "I" ? e.alleleStart >= win.start && e.alleleStart <= win.end
+                 : e.alleleStart < win.end && e.alleleStart + e.length > win.start;
 
 /** Footprint events of `read` vs allele `a` inside junction window `win` (allele indices, half-open). */
 export function extractEvents(aln: Alignment, read: string, a: AlleleLike, win: Window): FootprintEvent[] {
-  const raw = rawEvents(aln, read, a.seq);
+  const placed = place(rawEvents(aln, read, a.seq), a.seq, read);
   const out: FootprintEvent[] = [];
-  raw.forEach((e, n) => {
-    const floor = n > 0 ? endOf(raw[n - 1]!) : 0;
-    const ceil = n + 1 < raw.length ? raw[n + 1]!.alleleStart : a.seq.length;
-    // Equivalent placements are the contiguous starts [L, R].
-    const left = leftNormalize(e, a.seq, floor, read);
-    let right: RawEvent = e;
-    for (let nxt = stepRight(right, a.seq, ceil); nxt; nxt = stepRight(right, a.seq, ceil)) right = nxt;
-    // Starts that overlap the window.
+  const emit = (e: RawEvent, coupled: boolean) => {
+    const anchor = genomicAnchor(a, e.type === "I" ? e.alleleStart - 1 : e.alleleStart);
+    const { type, alleleStart, length, seq, readStart, readEnd } = e;
+    out.push({ type, alleleStart, length, seq, readStart, readEnd, ...anchor,
+      pipelineRepresentable: anchor.gposOffset === 0, coupled });
+  };
+  placed.forEach((e, n) => {
+    if (e.coupled) {
+      const partnerIn = [placed[n - 1], placed[n + 1]].some((q) => q?.coupled && overlapsWindow(q, win));
+      if (overlapsWindow(e, win) || partnerIn) emit(e, true);
+      return;
+    }
+    const ceil = n + 1 < placed.length ? placed[n + 1]!.alleleStart : a.seq.length;
+    // Equivalent placements are the contiguous starts [e.alleleStart, R]; pick the leftmost that overlaps.
     const lo = e.type === "I" ? win.start : win.start - e.length + 1;
     const hi = e.type === "I" ? win.end : win.end - 1;
-    const start = Math.max(left.alleleStart, lo);
-    if (start > Math.min(right.alleleStart, hi)) return;
-    let placed: RawEvent = left;
-    while (placed.alleleStart < start) placed = stepRight(placed, a.seq, ceil)!;
-    // stepRight does not track read indices; recompute them from the left placement.
-    const d = placed.alleleStart - left.alleleStart;
-    if (left.readStart !== undefined) placed = { ...placed, readStart: left.readStart + d, readEnd: left.readEnd! + d };
-    const anchor = genomicAnchor(a, placed.type === "I" ? placed.alleleStart - 1 : placed.alleleStart);
-    out.push({ ...placed, ...anchor });
+    let cur: RawEvent = e;
+    while (cur.alleleStart < lo) {
+      const nxt = stepRight(cur, a.seq, ceil, read);
+      if (!nxt) return;
+      cur = nxt;
+    }
+    if (cur.alleleStart > hi) return;
+    emit(cur, false);
   });
   return out;
 }
+
+/** True when some event's position is not exactly expressible in the pipeline notation (gposOffset != 0). */
+export const signatureIsApproximate = (events: Pick<FootprintEvent, "pipelineRepresentable">[]) =>
+  events.some((e) => !e.pipelineRepresentable);
 
 /** Pipeline notation: `pos_D_n`, `pos_I_seq`, `pos_X_base` joined by "-" in genomic order (stable), or "Perfect". */
 export function toSignature(events: Pick<FootprintEvent, "type" | "genomicPos" | "length" | "seq">[]): string {

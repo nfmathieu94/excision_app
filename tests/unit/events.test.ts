@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractEvents, leftNormalize, toSignature, readIntervalForTarget } from "@/core/events";
+import { extractEvents, leftNormalize, toSignature, readIntervalForTarget, signatureIsApproximate } from "@/core/events";
 import { localAlign, type Alignment, type Op } from "@/core/align";
 
 const allele = { seq: "ACGTTGCAAGCTTAAGGATCCATGCATGCAAGG", gpos: Array.from({ length: 33 }, (_, i) => 1001 + i) };
@@ -67,7 +67,7 @@ describe("extractEvents", () => {
     it("keeps deletions/substitutions that overlap the window by one base, drops ones that only touch it", () => {
       const del = (p: number, n: number) =>
         extractEvents(aln("M".repeat(p) + "D".repeat(n) + "M".repeat(ref.length - p - n)), ref.slice(0, p) + ref.slice(p + n), a2, win);
-      expect(brief(del(18, 3))).toEqual([["D", 18, 3, "AGT"]]); // GAG AGT? 18..21 overlaps last window base 19
+      expect(brief(del(18, 3))).toEqual([["D", 18, 3, "AGT"]]); // 18..21 overlaps the last window base (19)
       expect(del(20, 2)).toEqual([]);
       expect(brief(del(9, 2))).toEqual([["D", 9, 2, "TA"]]);
       expect(del(7, 2)).toEqual([]);
@@ -141,6 +141,75 @@ describe("extractEvents", () => {
       const read = s.slice(0, 18) + "C" + s.slice(19); // X on the right TSD copy's middle base (gpos 12, index 18)
       const ev = extractEvents(aln("M".repeat(s.length)), read, { seq: s, gpos: g }, { start: 15, end: 22 });
       expect(ev).toEqual([expect.objectContaining({ alleleStart: 18, genomicPos: 13, gposOffset: 6 })]);
+    });
+  });
+
+  describe("several indels in one repeat run (sequential placement)", () => {
+    const ref = "GCGAAAAAACGTCG"; // A run at 3..8
+    const a2 = { seq: ref, gpos: Array.from({ length: ref.length }, (_, i) => 1 + i) };
+    it("two 1-bp deletions in a run merge into one 2-bp deletion instead of losing a base", () => {
+      const read = ref.slice(0, 4) + ref.slice(5, 7) + ref.slice(8); // delete A4 and A7
+      const ops = aln("MMMMDMMDMMMMMM");
+      expect(brief(extractEvents(ops, read, a2, { start: 7, end: 12 }))).toEqual([["D", 6, 2, "AA"]]);
+      expect(brief(extractEvents(ops, read, a2, { start: 0, end: 14 }))).toEqual([["D", 3, 2, "AA"]]);
+    });
+    it("two insertions in a run merge into one", () => {
+      const read = ref.slice(0, 4) + "A" + ref.slice(4, 7) + "A" + ref.slice(7);
+      const ev = extractEvents(aln("MMMMIMMMIMMMMMMM"), read, a2, { start: 0, end: 14 });
+      expect(brief(ev)).toEqual([["I", 3, 2, "AA"]]);
+      expect([ev[0]!.readStart, ev[0]!.readEnd]).toEqual([3, 5]);
+    });
+    it("a deletion then an insertion of the same base in a run: both kept at the aligner placement, marked coupled", () => {
+      const read = ref.slice(0, 4) + ref.slice(5, 7) + "A" + ref.slice(7); // == ref
+      const ops = aln("MMMMDMMIMMMMMMM");
+      const ev = extractEvents(ops, read, a2, { start: 7, end: 12 });
+      expect(brief(ev)).toEqual([["D", 4, 1, "A"], ["I", 7, 1, "A"]]);
+      expect(ev.map((e) => e.coupled)).toEqual([true, true]);
+      expect(brief(extractEvents(ops, read, a2, { start: 0, end: 14 }))).toEqual([["D", 4, 1, "A"], ["I", 7, 1, "A"]]);
+    });
+    it("an insertion then a deletion of the same base in a run: same rule", () => {
+      const read = ref.slice(0, 4) + "A" + ref.slice(4, 7) + ref.slice(8);
+      const ev = extractEvents(aln("MMMMIMMMDMMMMMM"), read, a2, { start: 0, end: 14 });
+      expect(brief(ev)).toEqual([["I", 4, 1, "A"], ["D", 7, 1, "A"]]);
+      expect(ev.map((e) => e.coupled)).toEqual([true, true]);
+    });
+    it("uncoupled events are not marked", () => {
+      const read = ref.slice(0, 4) + ref.slice(5);
+      expect(extractEvents(aln("MMMMDMMMMMMMMM"), read, a2, { start: 0, end: 14 })[0]!.coupled).toBe(false);
+    });
+  });
+
+  describe("insertion right-shift is validated against the read", () => {
+    const ref = "TTGCAAAAGCTT"; // A run at 4..7
+    const a2 = { seq: ref, gpos: Array.from({ length: ref.length }, (_, i) => 1 + i) };
+    const win = { start: 6, end: 12 };
+    it("shifts an insertion right into the window through matching read bases", () => {
+      const read = ref.slice(0, 4) + "A" + ref.slice(4);
+      const ev = extractEvents(aln("MMMMI" + "M".repeat(8)), read, a2, win);
+      expect(brief(ev)).toEqual([["I", 6, 1, "A"]]);
+      expect([ev[0]!.readStart, ev[0]!.readEnd]).toEqual([6, 7]);
+    });
+    it("does not shift it through a read N (the read base there is unknown)", () => {
+      const read = ref.slice(0, 4) + "A" + ref[4] + "N" + ref.slice(6);
+      expect(extractEvents(aln("MMMMI" + "M".repeat(8)), read, a2, win)).toEqual([]);
+    });
+  });
+
+  describe("pipeline representability", () => {
+    const s = "GGGGGGGGGG" + "TAA" + "CCCC" + "TAA" + "GGGGG";
+    const g = [...Array.from({ length: 13 }, (_, i) => 1 + i), null, null, null, null, 11, 12, 13, 14, 15, 16, 17, 18];
+    it("a deletion on the right TSD copy is not representable; the signature is approximate", () => {
+      const read = s.slice(0, 18) + s.slice(19); // delete the right TSD copy's middle base (index 18, gpos 12)
+      const ev = extractEvents(aln("M".repeat(18) + "D" + "M".repeat(6)), read, { seq: s, gpos: g }, { start: 15, end: 22 });
+      expect(ev).toEqual([expect.objectContaining({ type: "D", alleleStart: 18, genomicPos: 13, gposOffset: 6, pipelineRepresentable: false })]);
+      expect(signatureIsApproximate(ev)).toBe(true);
+    });
+    it("ordinary events are representable", () => {
+      const read = allele.seq.slice(0, 12) + allele.seq.slice(15);
+      const ev = extractEvents(localAlign(read, allele.seq), read, allele, { start: 8, end: 20 });
+      expect(ev[0]!.pipelineRepresentable).toBe(true);
+      expect(signatureIsApproximate(ev)).toBe(false);
+      expect(signatureIsApproximate([])).toBe(false);
     });
   });
 });

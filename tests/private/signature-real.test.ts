@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { netIndel, parseSignature } from "@/core/signature";
+import { applyEvents, netIndel, parseSignature } from "@/core/signature";
+import { AlleleBuildError, buildExpectedAlleles, donorForEntry } from "@/core/alleles";
+import { IndexSchema, LocusSchema, MpingSchema, type Locus } from "@/core/schema";
 
 // Private check against the real pipeline answer key (git-ignored; produced by `pixi run prep-data`).
 // Path resolution, first existing wins:
@@ -37,5 +39,44 @@ describe.skipIf(!KEY)("real answer-key footprint signatures", () => {
     expect(failures).toEqual([]);
     expect(mismatches).toEqual([]);
     expect(kinds.events! + kinds.perfect! + (kinds.legacy ?? 0)).toBeGreaterThan(0);
+  });
+
+  // Pipeline event signatures applied (app conventions, events.ts) to the entry's donor empty allele
+  // (buildExpectedAlleles with the entry's population + donorForEntry). Pinned failures, 11 of 1557 (2026-12-13):
+  // - 2 unsupported locus (Chr3:3872634-3872642, 9-bp target): no allele built;
+  // - 8 internally conflicting signatures (overlapping deletions, or a substitution inside an earlier deletion),
+  //   e.g. 27152461_D_17-27152475_D_13, 10903883_D_17-10903884_D_17-10903900_X_C;
+  // - 1 position outside the allele window (9385088_D_39).
+  // These suggest the pipeline sometimes uses other position conventions (plan assumption 6); data left as is.
+  it("applies to the donor empty allele for all but 11 pinned signatures (2 unsupported, 8 conflicting, 1 outside)", () => {
+    const DATA = "public/data";
+    const readJson = (p: string): unknown => JSON.parse(readFileSync(p, "utf8"));
+    const index = IndexSchema.parse(readJson(join(DATA, "index.json")));
+    const mping = MpingSchema.parse(readJson(join(DATA, "mping.json"))).sequence;
+    const loci = new Map<string, Locus>();
+    const answers = new Map(entries);
+    const fails = { unsupported: [] as string[], conflict: [] as string[], outside: [] as string[], other: [] as string[] };
+    let n = 0;
+    for (const e of index.entries) {
+      const p = parseSignature(answers.get(e.entryId)!.footprint_signature);
+      if (p.kind !== "events") continue;
+      n++;
+      if (!loci.has(e.locusFile)) loci.set(e.locusFile, LocusSchema.parse(readJson(join(DATA, "loci", e.locusFile))));
+      const tag = `${e.entryId}: ${answers.get(e.entryId)!.footprint_signature}`;
+      let empty;
+      try {
+        empty = buildExpectedAlleles(loci.get(e.locusFile)!, e.population, donorForEntry(e.donorParents, e.parentHeg4), mping).empty;
+      } catch (err) {
+        (err instanceof AlleleBuildError ? fails.unsupported : fails.other).push(`${tag} (${(err as Error).message})`);
+        continue;
+      }
+      try { applyEvents(empty, p.events); } catch (err) {
+        (err instanceof RangeError ? fails.outside : /conflict/i.test((err as Error).message) ? fails.conflict : fails.other)
+          .push(`${tag} (${(err as Error).message})`);
+      }
+    }
+    expect(n).toBe(1557);
+    expect(fails.other).toEqual([]);
+    expect([fails.unsupported.length, fails.conflict.length, fails.outside.length]).toEqual([2, 8, 1]);
   });
 });
