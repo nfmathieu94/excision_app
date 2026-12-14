@@ -31,7 +31,8 @@
   lessons are rendered only after the student submits). The user approved publishing these files on 2026-12-14.
 - Expected calls/signatures live only in `tests/fixtures/demo-expected.json`; a guard test fails if they appear in
   `demos.json`. They drive Vitest (`tests/unit/demos.test.ts`) and Playwright.
-- The AB1 files keep their instrument metadata (plate/run names, run dates, instrument serial, owner code).
+- The AB1 copies keep instrument metadata (plate/run names, run dates, instrument serial); the owner/user code
+  fields (`User1`, `CTOw1`) were blanked to `xxx` on 2026-12-14 at the user's request (originals untouched).
 - Student file names are not part of the demo metadata.
 
 ## Consequences
