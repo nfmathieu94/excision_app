@@ -16,6 +16,13 @@
 // - every reported event: its read bases (for a deletion, the bases on either side of the gap) pass the same
 //   quality / secondary-peak / N checks, so an event far from the TSD is never called on a bad base;
 // - flank identity: alignment columns outside the event window.
+// Cautious policy (user decision 2026-12-13):
+// - substitution-only evidence (every non-variant event is X) → inconclusive (tentativeCall stays complex);
+// - events entirely outside TSD ± qualityFlank need quality ≥ minFarEventQ instead of minJunctionQ;
+// - an indel whose bases all lie in a homopolymer run ≥ minHomopolymerRun (an insertion: inserted bases equal the
+//   run base, insertion point inside or next to the run) → inconclusive when outside TSD ± qualityFlank, a note
+//   when inside (footprints often sit there);
+// - mixed peaks at ≥ maxMixedPositions positions in the event window → inconclusive.
 // Events overlapping a masked parental variant are labelled knownVariant and excluded from the call.
 // Unchanged insertion: the alignment crosses an element boundary with ≥ minAnchor on both sides (rice flank and
 // mPing), plus score margin, quality at the crossed junction(s) and whole-alignment identity.
@@ -205,6 +212,33 @@ function matchesAlt(e: FootprintEvent, m: MaskedSite, a: Allele): boolean {
   });
 }
 
+/** Allele span an event touches (an insertion is the point between alleleStart-1 and alleleStart). */
+const outsideWindow = (e: FootprintEvent, w: Window) =>
+  e.type === "I" ? e.alleleStart < w.start || e.alleleStart > w.end : e.alleleStart + e.length <= w.start || e.alleleStart >= w.end;
+
+/** Bases between the event and the TSD (0 when it touches or overlaps the TSD). */
+function distanceFromTsd(e: FootprintEvent, tsd: Span): number {
+  const end = e.type === "I" ? e.alleleStart : e.alleleStart + e.length;
+  if (e.alleleStart >= tsd.end) return e.alleleStart - tsd.end;
+  if (end <= tsd.start) return tsd.start - end;
+  return 0;
+}
+
+/** Homopolymer run (base, length) holding every base of an indel, or null. See header. */
+function homopolymerOf(e: FootprintEvent, a: Allele, minRun: number): { base: string; length: number } | null {
+  if (e.type === "X") return null;
+  const c = e.seq[0];
+  if (!c || !/^[ACGT]$/.test(c) || [...e.seq].some((b) => b !== c)) return null;
+  // Seed position: a run base the event touches (deleted base, or a neighbour of the insertion point).
+  const seed = e.type === "D" ? e.alleleStart : a.seq[e.alleleStart] === c ? e.alleleStart : e.alleleStart - 1;
+  if (seed < 0 || seed >= a.seq.length || a.seq[seed] !== c) return null;
+  let s = seed, t = seed + 1;
+  while (s > 0 && a.seq[s - 1] === c) s--;
+  while (t < a.seq.length && a.seq[t] === c) t++;
+  if (e.type === "D" && e.alleleStart + e.length > t) return null;
+  return t - s >= minRun ? { base: c, length: t - s } : null;
+}
+
 function typeFromEvents(ev: FootprintEvent[]): CallType {
   if (!ev.length) return "precise_excision";
   if (ev.every((e) => e.type === "I")) return "insertion_footprint";
@@ -317,9 +351,11 @@ export function classifyRead(
   // Unaligned tails: the read goes on but stops matching before it is well past the event window.
   const tailR = read.seq.length - aln.queryEnd, tailL = aln.queryStart;
   const stopped = (bp: number) =>
-    `The read stops matching the expected sequence ${Math.max(0, bp)} bp from the excision site; there may be a change there the app cannot describe.`;
-  if (aln.targetStart > eventWin.start - s.minAnchor && tailL > MAX_UNALIGNED_TAIL) reasons.push(stopped(tsd.start - aln.targetStart));
-  if (aln.targetEnd < eventWin.end + s.minAnchor && tailR > MAX_UNALIGNED_TAIL) reasons.push(stopped(aln.targetEnd - tsd.end));
+    `The read stops matching the expected sequence ${bp} bp from the excision site; there may be a change there the app cannot describe.`;
+  // Distance from the TSD to the alignment edge, whichever side of the TSD the edge falls on.
+  const edgeDist = (j: number) => (j <= tsd.start ? tsd.start - j : j >= tsd.end ? j - tsd.end : 0);
+  if (aln.targetStart > eventWin.start - s.minAnchor && tailL > MAX_UNALIGNED_TAIL) reasons.push(stopped(edgeDist(aln.targetStart)));
+  if (aln.targetEnd < eventWin.end + s.minAnchor && tailR > MAX_UNALIGNED_TAIL) reasons.push(stopped(edgeDist(aln.targetEnd)));
 
   const sites: MaskedSite[] = alleles.masked.flatMap((v) => {
     const raw = variantSpan(v, allele, false), wide = variantSpan(v, allele, true);
@@ -347,14 +383,34 @@ export function classifyRead(
     const what = describeEvent(e, allele);
     if (sp.start - aln.queryStart < END_MARGIN_BASES || aln.queryEnd - sp.end < END_MARGIN_BASES)
       reasons.push(`The ${what} is too close to the end of the matching part of the read to judge.`);
+    const far = outsideWindow(e, qualWin);
+    const dist = distanceFromTsd(e, tsd);
+    const hp = homopolymerOf(e, allele, s.minHomopolymerRun);
+    if (hp) {
+      const slip = `A ${e.length}-bp change inside a run of ${hp.length} ${hp.base}'s, ${dist} bp from the site`;
+      if (far) reasons.push(`${slip}, is a common sequencing slip; check the chromatogram before trusting it.`);
+      else notes.push(`${slip}: sequencing slips are common in runs like this, so check the chromatogram.`);
+    }
     const eq = summarize(read, sp, blamed);
     if (!eq) continue;
-    if (eq.minQ < s.minJunctionQ)
+    if (far && eq.minQ < s.minFarEventQ)
+      reasons.push(`The ${what} is ${dist} bp from the excision site and rests on bases with quality score ${eq.minQ} (need at least ${s.minFarEventQ} this far from the site).`);
+    else if (!far && eq.minQ < s.minJunctionQ)
       reasons.push(`The ${what} sits on a base with quality score ${eq.minQ} (need at least ${s.minJunctionQ}), so it may be a basecalling error.`);
     if (eq.maxSec > s.maxSecondaryRatio)
       reasons.push(`The ${what} sits on overlapping peaks (second peak ${pct(eq.maxSec)} as tall as the main one), which suggests a mixed sample.`);
     if (eq.hasN) reasons.push(`The ${what} includes bases the basecaller could not decide (N).`);
     blame(read, sp, s, blamed);
+  }
+
+  // Cautious policy: substitutions alone are weak evidence for an mPing footprint.
+  if (events.length && events.every((e) => e.type === "X")) {
+    const pos = events.map((e) => e.genomicPos);
+    const qs = events.map((e) => read.quals[e.readStart ?? 0] ?? 0);
+    const lead = events.length === 1
+      ? `The only change is a single changed base (position ${pos[0]}, quality ${qs[0]}).`
+      : `The only changes are ${events.length} changed bases (positions ${pos.join(", ")}; qualities ${qs.join(", ")}).`;
+    reasons.push(`${lead} mPing footprints are usually small insertions or deletions, so this could be a sequencing error or an unlisted difference between the parents.`);
   }
 
   // Mixtures can start beyond the quality window (e.g. a heterozygous indel downstream of the site).

@@ -235,7 +235,8 @@ describe("classifyRead — toy locus", () => {
     expect(r.call).toBe("inconclusive");
     expect(r.tentativeCall).toBe("deletion_footprint");
     expect(reasonsText(r)).toMatch(/2-bp deletion/);
-    expect(reasonsText(r)).toMatch(/quality score 12 \(need at least 20\)/);
+    // Far from the site (outside TSD±20) the stricter far-event threshold applies.
+    expect(reasonsText(r)).toMatch(/is 43 bp from the excision site and rests on bases with quality score 12 \(need at least 30 this far from the site\)/);
     // The TSD±20 window itself is clean.
     expect(r.metrics.minJunctionQ).toBe(40);
   });
@@ -278,10 +279,11 @@ describe("classifyRead — known parental variants", () => {
     expect(r.knownVariantEvents[0]!.type).toBe("X");
   });
 
-  it("the same SNP not listed as a parental variant → complex_footprint (control)", () => {
+  it("the same SNP not listed as a parental variant → substitution-only evidence, inconclusive (control)", () => {
     const { read } = withVariant(TE + 4, ["NB"]);
     const r = classifyRead(synthesizeTrace(read), alleles);
-    expect(r.call).toBe("complex_footprint");
+    expect(r.tentativeCall).toBe("complex_footprint");
+    expect(r.call).toBe("inconclusive");
   });
 
   it("a masked variant right at the TSD → inconclusive", () => {
@@ -397,6 +399,13 @@ describe("review: unaligned read tails and events at alignment ends", () => {
     expect(reasonsText(r)).toMatch(/stops matching the expected sequence 35 bp from the excision site/);
   });
 
+  it("alignment that starts past the TSD reports its real distance, not 0 bp", () => {
+    const r = run(randomDna(150, makeRng(8)) + SEQ.slice(TE + 7, TE + 300));
+    const t0 = r.best!.alignment.targetStart;
+    expect(t0).toBeGreaterThan(TE);
+    expect(reasonsText(r)).toContain(`stops matching the expected sequence ${t0 - TE} bp from the excision site`);
+  });
+
   it("a clean read that simply ends 40 bp past the TSD is not penalised", () => {
     const r = run(SEQ.slice(TS - 300, TE + 40));
     expect(reasonsText(r)).toBe("");
@@ -457,6 +466,115 @@ describe("review: reason wording and de-duplication", () => {
     const r = classifyRead(synthesizeTrace(read), l.a);
     expect(r.call).toBe("deletion_footprint");
     expect(r.notes.some((n) => /approximate/.test(n))).toBe(true);
+  });
+});
+
+// User decision 2026-12-13: cautious call policy for borderline evidence.
+describe("cautious policy: substitution-only evidence", () => {
+  const subAt = (idx: number, read = PRECISE) => {
+    const k = idx - R0;
+    return read.slice(0, k) + (read[k] === "G" ? "C" : "G") + read.slice(k + 1);
+  };
+
+  it("a single substitution near the TSD → inconclusive, tentative complex", () => {
+    const r = run(subAt(TE + 2));
+    expect(r.tentativeCall).toBe("complex_footprint");
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toContain(`The only change is a single changed base (position ${gposOf(TE + 2)}, quality 40). mPing footprints are usually small insertions or deletions, so this could be a sequencing error or an unlisted difference between the parents.`);
+  });
+
+  it("two substitutions → plural wording", () => {
+    const r = run(subAt(TS - 5, subAt(TE + 2)));
+    expect(r.call).toBe("inconclusive");
+    expect(reasonsText(r)).toMatch(/The only changes are 2 changed bases \(positions \d+, \d+; qualities 40, 40\)/);
+  });
+
+  it("a substitution together with an indel stays a confident complex_footprint", () => {
+    const r = run(del(TS - 2, TS, subAt(TE + 2)));
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("complex_footprint");
+  });
+});
+
+describe("cautious policy: stricter quality for far events", () => {
+  const far = TS - 45; // 2-bp deletion [TS-45, TS-43): outside TSD±20
+  const farRead = del(far, far + 2);
+  const withQ = (read: string, k: number, q: number) => {
+    const quals = Array<number>(read.length).fill(40);
+    quals[k] = q;
+    return quals;
+  };
+
+  it("far event on Q40 bases → confident deletion_footprint", () => {
+    const r = run(farRead);
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("deletion_footprint");
+  });
+
+  it("far event on a Q25 base → inconclusive (need 30 this far)", () => {
+    const r = run(farRead, { quals: withQ(farRead, far - R0 - 1, 25) });
+    expect(r.call).toBe("inconclusive");
+    expect(r.tentativeCall).toBe("deletion_footprint");
+    expect(reasonsText(r)).toMatch(/quality score 25 \(need at least 30 this far from the site\)/);
+  });
+
+  it("near event on a Q25 base keeps the junction threshold (20) → confident", () => {
+    const read = del(TS - 3, TS);
+    const r = run(read, { quals: withQ(read, TS - 3 - R0 - 1, 25) });
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("deletion_footprint");
+  });
+});
+
+describe("cautious policy: homopolymer slips", () => {
+  /** Toy locus whose right flank has C + 8 A's + G starting at TE+off. */
+  const runLocus = (off: number) => mkLocus(LEFT, RIGHT.slice(0, off - 1) + "CAAAAAAAAG" + RIGHT.slice(off + 9));
+
+  it("1-bp deletion inside a run of 8 A's far from the site → inconclusive", () => {
+    const l = runLocus(30); // run = TE+30..TE+37
+    const r = classifyRead(synthesizeTrace(l.d(TE + 33, TE + 34)), l.a);
+    expect(r.call).toBe("inconclusive");
+    expect(r.tentativeCall).toBe("deletion_footprint");
+    expect(reasonsText(r)).toMatch(/A 1-bp change inside a run of 8 A's, \d+ bp from the site, is a common sequencing slip; check the chromatogram before trusting it\./);
+  });
+
+  it("1-bp insertion of A inside the same far run → inconclusive", () => {
+    const l = runLocus(30);
+    const k = TE + 33 - R0;
+    const r = classifyRead(synthesizeTrace(l.p.slice(0, k) + "A" + l.p.slice(k)), l.a);
+    expect(r.call).toBe("inconclusive");
+    expect(r.tentativeCall).toBe("insertion_footprint");
+    expect(reasonsText(r)).toMatch(/inside a run of 8 A's/);
+  });
+
+  it("insertion of a different base next to the far run is not a slip → confident", () => {
+    const l = runLocus(30);
+    const k = TE + 33 - R0;
+    const r = classifyRead(synthesizeTrace(l.p.slice(0, k) + "T" + l.p.slice(k)), l.a);
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("insertion_footprint");
+  });
+
+  it("1-bp deletion in a run of 8 A's within ±20 of the TSD → still called, with a note", () => {
+    const l = runLocus(5); // run = TE+5..TE+12
+    const r = classifyRead(synthesizeTrace(l.d(TE + 8, TE + 9)), l.a);
+    expect(reasonsText(r)).toBe("");
+    expect(r.call).toBe("deletion_footprint");
+    expect(r.notes.some((n) => /run of 8 A's/.test(n))).toBe(true);
+  });
+});
+
+describe("cautious policy: downstream mixing", () => {
+  it("a real 3-bp deletion with a mixture downstream of the site → inconclusive", () => {
+    const read = del(TS - 3, TS);
+    const k = TE + 50 - R0 - 3; // read index of allele TE+50
+    const shifted = read.slice(0, k) + read.slice(k + 1);
+    const mixedAt: Record<number, string> = {};
+    for (let i = k; i < read.length - 1; i++) if (shifted[i] !== read[i]) mixedAt[i] = shifted[i]!;
+    const r = run(read, { mixedAt, mixedFraction: 0.8 });
+    expect(r.call).toBe("inconclusive");
+    expect(r.tentativeCall).toBe("deletion_footprint");
+    expect(reasonsText(r)).toMatch(/mixture of DNA molecules/);
   });
 });
 

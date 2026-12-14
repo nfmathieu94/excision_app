@@ -17,6 +17,12 @@ export interface AnalysisSettings {
   minAnchor: number;
   /** Lowest acceptable Phred quality in the quality window and at every reported event. */
   minJunctionQ: number;
+  /** Lowest acceptable Phred quality at an event whose allele span lies entirely outside TSD ± qualityFlank (far
+   *  events are rarer as real footprints, so they need stronger evidence). */
+  minFarEventQ: number;
+  /** An indel inside a homopolymer run at least this long, outside TSD ± qualityFlank, is treated as a likely
+   *  sequencing slip (inconclusive); inside TSD ± qualityFlank it is still called, with a note. */
+  minHomopolymerRun: number;
   /** Highest acceptable secondary/primary peak ratio in the quality window and at every reported event. */
   maxSecondaryRatio: number;
   /** Inconclusive when at least this many read positions in the event window have secondary peaks above
@@ -36,6 +42,8 @@ export const DEFAULT_SETTINGS: AnalysisSettings = {
   qualityFlank: 20,
   minAnchor: 30,
   minJunctionQ: 20,
+  minFarEventQ: 30,
+  minHomopolymerRun: 6,
   maxSecondaryRatio: 0.3,
   maxMixedPositions: 3,
   minFlankIdentity: 0.95,
