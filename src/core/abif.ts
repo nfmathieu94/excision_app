@@ -25,6 +25,7 @@ export class AbifError extends Error {
 
 interface DirEntry {
   elementType: number;
+  elementSize: number;
   numElements: number;
   dataSize: number;
   dataOffset: number;
@@ -49,9 +50,12 @@ function readDirectory(v: DataView): Map<string, DirEntry> {
   for (let i = 0; i < n; i++) {
     const o = dirOffset + i * ENTRY_BYTES;
     const key = `${tag(v, o)}${v.getUint32(o + 4)}`;
-    if (dir.has(key)) continue; // keep the first entry if a tag is duplicated
+    // Deliberate: the first entry wins if a tag is duplicated (Biopython keeps the last). Real files have no
+    // duplicates, so this only matters for damaged input.
+    if (dir.has(key)) continue;
     dir.set(key, {
       elementType: v.getUint16(o + 8),
+      elementSize: v.getUint16(o + 10),
       numElements: v.getUint32(o + 12),
       dataSize: v.getUint32(o + 16),
       dataOffset: v.getUint32(o + 20),
@@ -69,13 +73,20 @@ function start(v: DataView, e: DirEntry, need: number): number {
   return s;
 }
 
-function get(dir: Map<string, DirEntry>, ...keys: string[]): DirEntry {
+/** First present entry among `keys`; its element size must be `size` bytes. */
+function get(dir: Map<string, DirEntry>, size: number, ...keys: string[]): DirEntry {
   for (const k of keys) {
     const e = dir.get(k);
-    if (e) return e;
+    if (!e) continue;
+    if (e.elementSize !== size)
+      throw new AbifError(`AB1 field ${k} has element size ${e.elementSize}, expected ${size}.`);
+    return e;
   }
   throw new AbifError(`AB1 file is missing required field ${keys.join(" / ")}.`);
 }
+
+/** IUPAC nucleotide codes plus gap, either case. */
+const BASE_CALLS = /^[ACGTNRYKMSWBDHV-]*$/i;
 
 const chars = (v: DataView, e: DirEntry) => {
   const s = start(v, e, e.numElements);
@@ -110,30 +121,46 @@ const pString = (v: DataView, e: DirEntry) => {
 export function parseAbif(buffer: ArrayBuffer, fileName: string): Trace {
   const v = new DataView(buffer);
   const dir = readDirectory(v);
-  const bases = chars(v, get(dir, "PBAS2", "PBAS1")).toUpperCase();
-  const quals = bytes(v, get(dir, "PCON2", "PCON1"));
-  const peaks = ushorts(v, get(dir, "PLOC2", "PLOC1"));
-  const baseOrder = chars(v, get(dir, "FWO_1")).toUpperCase();
+  // Validate the raw string: toUpperCase can change length (e.g. 0xDF "ß" -> "SS").
+  const rawBases = chars(v, get(dir, 1, "PBAS2", "PBAS1"));
+  if (!BASE_CALLS.test(rawBases)) throw new AbifError("AB1 file has unexpected characters in its base calls.");
+  const bases = rawBases.toUpperCase();
+  const quals = bytes(v, get(dir, 1, "PCON2", "PCON1"));
+  const peaks = ushorts(v, get(dir, 2, "PLOC2", "PLOC1"));
+  const baseOrder = chars(v, get(dir, 1, "FWO_1")).toUpperCase();
   if (!/^[ACGT]{4}$/.test(baseOrder) || new Set(baseOrder).size !== 4)
     throw new AbifError(`Unexpected base order "${baseOrder}".`);
   const channels = {} as Record<Base, Int16Array>;
-  for (let i = 0; i < 4; i++) channels[baseOrder[i] as Base] = shorts(v, get(dir, `DATA${9 + i}`));
+  for (let i = 0; i < 4; i++) channels[baseOrder[i] as Base] = shorts(v, get(dir, 2, `DATA${9 + i}`));
   const traceLength = channels.A.length;
   if (channels.C.length !== traceLength || channels.G.length !== traceLength || channels.T.length !== traceLength)
     throw new AbifError("AB1 file has trace channels of different lengths.");
+  if (traceLength === 0) throw new AbifError("AB1 file contains no trace data.");
   if (quals.length !== bases.length || peaks.length !== bases.length)
     throw new AbifError("AB1 file has inconsistent base, quality and peak counts.");
+  if (bases.length === 0) throw new AbifError("AB1 file contains no base calls.");
   if (peaks.some((p) => p >= traceLength)) throw new AbifError("AB1 file has peak positions beyond the trace.");
-  const sampleEntry = dir.get("SMPL1");
   return {
     fileName,
-    sampleName: sampleEntry ? pString(v, sampleEntry) : fileName,
+    sampleName: readSampleName(v, dir) ?? fileName,
     bases,
     quals,
     peaks,
     channels,
     baseOrder,
   };
+}
+
+/** SMPL1 is optional: a missing or unreadable sample name falls back to the file name, never rejects the file. */
+function readSampleName(v: DataView, dir: Map<string, DirEntry>): string | undefined {
+  const e = dir.get("SMPL1");
+  if (!e) return undefined;
+  try {
+    return pString(v, e) || undefined;
+  } catch (err) {
+    if (err instanceof AbifError) return undefined;
+    throw err;
+  }
 }
 
 export async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
