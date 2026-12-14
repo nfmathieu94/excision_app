@@ -1,16 +1,22 @@
+/** Mott cutoff as an error probability; 0.05 is the phred/Staden/Biopython convention. */
+export const DEFAULT_TRIM_CUTOFF = 0.05;
+
 /**
- * Modified Mott trimming (as in phred/Staden): the maximal-scoring contiguous run of (cutoff - errorProb),
- * cutoff = 10^(-cutoffQ/10). Returns a 0-based half-open range; { start: 0, end: 0 } when no base scores > 0.
+ * Modified Mott trimming (as in phred/Staden/Biopython): the maximal-scoring contiguous run of
+ * (cutoffError - errorProb), errorProb = 10^(-Q/10). Returns a 0-based half-open range;
+ * { start: 0, end: 0 } when no base scores > 0. Ties keep the earliest run.
  */
-export function mottTrim(quals: ArrayLike<number>, cutoffQ = 20): { start: number; end: number } {
-  const cutoff = 10 ** (-cutoffQ / 10);
+export function mottTrim(
+  quals: ArrayLike<number>,
+  cutoffError: number = DEFAULT_TRIM_CUTOFF,
+): { start: number; end: number } {
   let best = 0;
   let bestStart = 0;
   let bestEnd = 0;
   let run = 0;
   let runStart = 0;
   for (let i = 0; i < quals.length; i++) {
-    run += cutoff - 10 ** (-(quals[i] ?? 0) / 10);
+    run += cutoffError - 10 ** (-(quals[i] ?? 0) / 10);
     if (run <= 0) {
       run = 0;
       runStart = i + 1;

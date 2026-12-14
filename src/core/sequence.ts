@@ -5,6 +5,11 @@ const COMP: Record<string, string> = {
   B: "V", V: "B", D: "H", H: "D", N: "N", "-": "-",
 };
 const complement = (c: string) => COMP[c.toUpperCase()] ?? "N";
+/** Uppercase IUPAC code (or "-") as-is; anything else becomes N. */
+const normalise = (c: string) => {
+  const u = c.toUpperCase();
+  return u in COMP ? u : "N";
+};
 
 /** Reverse complement; IUPAC-aware, case-insensitive, unknown characters become N. */
 export const reverseComplement = (s: string) => Array.from(s).reverse().map(complement).join("");
@@ -12,10 +17,24 @@ export const isACGT = (c: string | undefined) => c === "A" || c === "C" || c ===
 
 const BASES: readonly Base[] = ["A", "C", "G", "T"];
 
-/** Second-highest / highest channel intensity at each called peak (0 = clean, ~1 = 50:50 mix; 1 if no signal). */
+/** Half-width (in trace samples) of the window around each called peak used by secondaryPeakRatios. */
+export const SECONDARY_PEAK_WINDOW = 2;
+
+/**
+ * Per called peak: second-highest / highest channel intensity, where each channel's intensity is its max over
+ * [peak - SECONDARY_PEAK_WINDOW, peak + SECONDARY_PEAK_WINDOW] clamped to the trace (0 = clean, ~1 = 50:50 mix;
+ * 1 if there is no signal). The window catches secondary peaks that sit slightly off the called position.
+ */
 export function secondaryPeakRatios(t: Trace): number[] {
   return t.peaks.map((p) => {
-    const v = BASES.map((b) => Math.max(0, t.channels[b][p] ?? 0)).sort((a, b) => b - a);
+    const v = BASES.map((b) => {
+      const ch = t.channels[b];
+      const lo = Math.max(0, p - SECONDARY_PEAK_WINDOW);
+      const hi = Math.min(ch.length - 1, p + SECONDARY_PEAK_WINDOW);
+      let m = 0;
+      for (let x = lo; x <= hi; x++) m = Math.max(m, ch[x] ?? 0);
+      return m;
+    }).sort((a, b) => b - a);
     const top = v[0] ?? 0;
     return top > 0 ? (v[1] ?? 0) / top : 1;
   });
@@ -32,7 +51,7 @@ export interface OrientedRead {
 
 /**
  * Bases [trim.start, trim.end) of the trace in the requested orientation. The trim range is clamped to the
- * read; an empty or inverted range yields an empty read. Reverse = reverse complement with metadata reversed.
+ * read; an empty or inverted range yields an empty read. Non-IUPAC characters become N in both orientations. Reverse = reverse complement with metadata reversed.
  */
 export function orientRead(
   t: Trace,
@@ -47,8 +66,8 @@ export function orientRead(
   const sec = secondaryPeakRatios(t);
   const seq = idx
     .map((i) => {
-      const c = (t.bases[i] ?? "N").toUpperCase();
-      return orientation === "forward" ? c : complement(c);
+      const c = t.bases[i] ?? "N";
+      return orientation === "forward" ? normalise(c) : complement(c);
     })
     .join("");
   return {

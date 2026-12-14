@@ -21,3 +21,12 @@ describe("synthesizeTrace", () => {
     expect(synthesizeTrace("AC").quals).toEqual([40, 40]);
   });
 });
+
+describe("synthesizeTrace mixedOffset", () => {
+  it("shifts the secondary peak by mixedOffset samples", () => {
+    const t = synthesizeTrace("A", { spacing: 12, mixedAt: { 0: "C" }, mixedFraction: 0.5, mixedOffset: 2 });
+    expect(t.channels.C[14]).toBe(500);
+    expect(t.channels.C[12]!).toBeLessThan(500);
+    expect(t.channels.A[12]).toBe(1000);
+  });
+});

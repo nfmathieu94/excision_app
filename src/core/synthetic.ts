@@ -7,6 +7,8 @@ export interface SynthOptions {
   qual?: number;
   mixedAt?: Record<number, string>;
   mixedFraction?: number;
+  /** Samples to shift each mixed (secondary) peak from the called peak; default 0. */
+  mixedOffset?: number;
   quals?: number[];
 }
 
@@ -45,7 +47,7 @@ export function synthesizeTrace(seq: string, o: SynthOptions = {}): Trace {
     const p = peaks[i] ?? 0;
     add(b, p, height);
     const m = o.mixedAt?.[i];
-    if (m) add(m.toUpperCase(), p, height * (o.mixedFraction ?? 0.5));
+    if (m) add(m.toUpperCase(), p + (o.mixedOffset ?? 0), height * (o.mixedFraction ?? 0.5));
   });
   for (const b of ["A", "C", "G", "T"] as const) {
     const src = acc[b];
