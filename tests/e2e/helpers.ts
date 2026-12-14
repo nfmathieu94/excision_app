@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { BASE_COLORS } from "../../src/core/chromatogram";
 
 export const TRACE_RGB = Object.values(BASE_COLORS).map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
@@ -23,3 +23,9 @@ export function tracePixels(canvas: Locator, colours: number[][] = TRACE_RGB): P
 
 export const FIXTURE = "tests/fixtures/abif/B_206_F_B07_061.ab1";
 export const FILE_INPUT = "Open your sequencing file (.ab1)";
+
+/** Click an example's "Try an example" button by demo id (demo-N → "example N,"). */
+export async function openDemo(page: Page, id: string) {
+  const n = id.replace("demo-", "");
+  await page.getByRole("button", { name: new RegExp(`^Try an example: example ${n},`) }).click();
+}

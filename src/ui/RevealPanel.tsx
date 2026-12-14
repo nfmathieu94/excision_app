@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CallResult, CallType } from "@/core/classify";
 import { MIN_TEXT_CHARS, needsReconciliation, visibleAutomaticCall, type InterpretationState } from "@/core/interpretation";
 import { CALL_INFO, describeMetrics, groupReasons } from "@/core/presentation";
@@ -36,9 +36,8 @@ function Reasons({ reasons }: { reasons: string[] }) {
   );
 }
 
-function Signature({ result }: { result: CallResult }) {
+function Signature({ result, tentative }: { result: CallResult; tentative: boolean }) {
   if (!result.signature) return null;
-  const tentative = result.call === "inconclusive";
   return (
     <div className="space-y-1">
       <p className="eyebrow">
@@ -73,6 +72,18 @@ export function RevealPanel(props: {
   const auto = visibleAutomaticCall(state);
   const [text, setText] = useState("");
   const [finalCall, setFinalCall] = useState<CallType | undefined>(undefined);
+
+  // Focus follows the workflow: after reconciling → the finish button; after finishing → the completion message.
+  const finishRef = useRef<HTMLButtonElement>(null);
+  const doneRef = useRef<HTMLParagraphElement>(null);
+  const reconciled = state.reconciliation !== undefined;
+  useEffect(() => {
+    if (reconciled && state.phase === "revealed") finishRef.current?.focus();
+  }, [reconciled, state.phase]);
+  useEffect(() => {
+    if (state.phase === "complete") doneRef.current?.focus();
+  }, [state.phase]);
+
   if (!auto) return null;
 
   const agree = auto.call === state.studentCall;
@@ -94,7 +105,7 @@ export function RevealPanel(props: {
         </div>
       </div>
 
-      <p className="text-sm" role="status">
+      <p className="text-sm">
         {agree ? (
           <Badge className="mr-2">Same call</Badge>
         ) : (
@@ -116,19 +127,26 @@ export function RevealPanel(props: {
         </Alert>
       )}
 
+      {auto.call === "inconclusive" && (
+        <div className="space-y-2">
+          <h3 className="font-display text-lg font-semibold">Why the app did not make a call</h3>
+          {showTentative && (
+            <p className="text-sm">
+              The evidence suggests <strong>{CALL_INFO[auto.tentativeCall].label.toLowerCase()}</strong>, but the app is
+              not confident enough to call it because:
+            </p>
+          )}
+          <Reasons reasons={auto.reasons} />
+        </div>
+      )}
+
       {result && (
-        <div className="space-y-5">
-          {auto.call === "inconclusive" && (
-            <div className="space-y-2">
-              <h3 className="font-display text-lg font-semibold">Why the app did not make a call</h3>
-              {showTentative && (
-                <p className="text-sm">
-                  The evidence suggests <strong>{CALL_INFO[auto.tentativeCall].label.toLowerCase()}</strong>, but the app is
-                  not confident enough to call it because:
-                </p>
-              )}
-              <Reasons reasons={result.reasons} />
-            </div>
+        <section className={liveDiffers ? "space-y-5 rounded-xl border border-dashed p-4" : "space-y-5"} aria-label={liveDiffers ? "Current analysis (after your changes)" : "Evidence the app used"}>
+          {liveDiffers && (
+            <>
+              <h3 className="font-display text-lg font-semibold">Current analysis (after your changes)</h3>
+              {result.call === "inconclusive" && result.reasons.length > 0 && <Reasons reasons={result.reasons} />}
+            </>
           )}
           {result.notes.length > 0 && (
             <div className="space-y-2">
@@ -140,7 +158,7 @@ export function RevealPanel(props: {
               </ul>
             </div>
           )}
-          <Signature result={result} />
+          <Signature result={result} tentative={(liveDiffers ? result.call : auto.call) === "inconclusive"} />
           <div className="space-y-2">
             <h3 className="font-display text-lg font-semibold">Key numbers</h3>
             <dl className="grid gap-2 sm:grid-cols-2" data-testid="metrics">
@@ -160,7 +178,7 @@ export function RevealPanel(props: {
               ))}
             </dl>
           </div>
-        </div>
+        </section>
       )}
 
       {props.demo && (
@@ -210,12 +228,12 @@ export function RevealPanel(props: {
       )}
 
       {state.phase === "revealed" && !reconcile && (
-        <Button size="lg" onClick={props.onComplete}>
+        <Button ref={finishRef} size="lg" onClick={props.onComplete}>
           Finish this site
         </Button>
       )}
       {state.phase === "complete" && (
-        <p className="done rounded-xl p-4 text-sm" data-testid="complete" role="status">
+        <p ref={doneRef} tabIndex={-1} className="done rounded-xl p-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="complete">
           <strong>Done.</strong> Your final call: <strong>{state.finalCall ? CALL_INFO[state.finalCall].label : "—"}</strong>.
           {state.reconciliation ? " Your reconciliation is saved with it." : ""} Pick another site or example to keep going.
         </p>

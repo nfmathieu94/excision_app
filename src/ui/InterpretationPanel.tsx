@@ -5,7 +5,7 @@ import { CALL_INFO } from "@/core/presentation";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { CallChoice } from "./CallChoice";
 
 const letters = (s: string) => s.replace(/\s/g, "").length;
@@ -15,7 +15,11 @@ export function InterpretationPanel(props: {
   state: InterpretationState;
   ready: boolean;
   error: string | null;
+  /** The latest analysis failed (shown while a submitted call waits for it). */
+  analysisError: string | null;
   onSubmit: (call: CallType, justification: string) => void;
+  onRetry: () => void;
+  onStartOver: () => void;
 }) {
   const { state } = props;
   const [call, setCall] = useState<CallType | undefined>(undefined);
@@ -30,7 +34,26 @@ export function InterpretationPanel(props: {
           <strong>{CALL_INFO[state.studentCall].label}</strong>
         </p>
         <blockquote className="border-l-2 border-primary/40 pl-3 text-muted-foreground italic">{state.justification}</blockquote>
-        {state.phase === "submitted" && <p className="text-muted-foreground">Waiting for the automatic analysis to finish…</p>}
+        {state.phase === "submitted" && !props.analysisError && (
+          <p className="text-muted-foreground">Waiting for the automatic analysis to finish…</p>
+        )}
+        {state.phase === "submitted" && props.analysisError && (
+          <Alert variant="destructive" data-testid="analysis-failed">
+            <AlertTitle>The automatic analysis could not finish</AlertTitle>
+            <AlertDescription>
+              <p>{props.analysisError}</p>
+              <p>Your call is saved. Try again, or start over (for example after resetting the advanced settings in step 4).</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={props.onRetry}>
+                  Try again
+                </Button>
+                <Button size="sm" variant="ghost" onClick={props.onStartOver}>
+                  Start over
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
       </div>
     );
 

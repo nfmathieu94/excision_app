@@ -112,6 +112,12 @@ describe("demos manifest", () => {
     expect(SIGNATURE_PATTERN.test("39904173_D_14")).toBe(true);
   });
 
+  it("does not ship the expected call or signature (they live in tests/fixtures/demo-expected.json)", () => {
+    const text = readFileSync(demosPath, "utf8");
+    expect(text).not.toMatch(/expectedCall|expectedSignature/);
+    expect(new RegExp(SIGNATURE_PATTERN.source).test(text)).toBe(false);
+  });
+
   it("schema is strict", () => {
     expect(DemosSchema.safeParse({ demos: [{ id: "demo-1", extra: 1 }] }).success).toBe(false);
   });

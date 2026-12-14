@@ -45,6 +45,7 @@ interface ToolLogEntry {
 }
 interface AnalysisState {
   request: AnalysisRequest;
+  attempt: number;
   result?: CallResult;
   error?: string;
 }
@@ -108,20 +109,29 @@ export function App() {
       return [...log, { n: log.length + 1, tool, detail }];
     });
 
-  // Steps 5-6: interpretation.
-  const [interp, setInterp] = useState<InterpretationState>(initialInterpretation);
+  // Steps 5-6: interpretation. Every transition goes through `act`, which reads the latest state from a ref (no
+  // stale closures: the async analysis callback and event handlers may interleave).
+  const [interp, setInterpState] = useState<InterpretationState>(initialInterpretation);
+  const interpRef = useRef(interp);
   const [interpError, setInterpError] = useState<string | null>(null);
+  const setInterp = (next: InterpretationState) => {
+    interpRef.current = next;
+    setInterpState(next);
+  };
   const resetInterpretation = () => {
     setInterp(initialInterpretation());
     setInterpError(null);
   };
-  const act = (a: InterpretationAction) => {
+  /** Apply one or more actions atomically; returns false (and shows the message) on an InterpretationError. */
+  const act = (...actions: InterpretationAction[]): boolean => {
     try {
-      setInterp(interpretationReducer(interp, a));
+      setInterp(actions.reduce(interpretationReducer, interpRef.current));
       setInterpError(null);
+      return true;
     } catch (e) {
       if (!(e instanceof InterpretationError)) throw e;
       setInterpError(e.message);
+      return false;
     }
   };
 
@@ -134,24 +144,28 @@ export function App() {
     [file, entry, locus, data, settings, trim, forceOrientation],
   );
   const [analysis, setAnalysis] = useState<AnalysisState | null>(null);
-  const latest = useRef<AnalysisRequest | null>(null);
+  /** Bumped by "Try again" to re-run an unchanged request. */
+  const [attempt, setAttempt] = useState(0);
+  const latest = useRef<{ request: AnalysisRequest | null; attempt: number }>({ request: null, attempt: 0 });
   useEffect(() => {
-    latest.current = request;
+    const mine = { request, attempt };
+    latest.current = mine;
     if (!request) return;
     const t = setTimeout(() => {
       analyze(request).then(
         (result) => {
-          if (latest.current !== request) return;
-          setAnalysis({ request, result });
+          if (latest.current !== mine) return;
+          setAnalysis({ request, attempt, result });
           // A submitted call waiting for its analysis is revealed as soon as the analysis arrives.
-          setInterp((s) => (s.phase === "submitted" ? interpretationReducer(s, { type: "reveal", automatic: result }) : s));
+          const s = interpRef.current;
+          if (s.phase === "submitted") setInterp(interpretationReducer(s, { type: "reveal", automatic: result }));
         },
-        (e) => latest.current === request && setAnalysis({ request, error: errorText(e) }),
+        (e) => latest.current === mine && setAnalysis({ request, attempt, error: errorText(e) }),
       );
     }, ANALYSIS_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [request]);
-  const fresh = analysis !== null && analysis.request === request;
+  }, [request, attempt]);
+  const fresh = analysis !== null && analysis.request === request && analysis.attempt === attempt;
   // Keep showing the previous result for the same read and site while a re-run is pending (no flicker).
   const result =
     analysis?.result && file && analysis.request.trace === file.trace && analysis.request.entry === entry ? analysis.result : null;
@@ -168,13 +182,18 @@ export function App() {
     }
   };
 
-  const openBuffer = async (buf: ArrayBuffer, fileName: string, demoId?: string) => {
+  /** Load a trace; only the newest request (file or example) may update state. `select` is applied together with
+   *  the trace so the analysis never runs on a new site with the old read (or the reverse). */
+  const loadTrace = async (getBuffer: () => Promise<ArrayBuffer>, fileName: string, opts: { demoId?: string; select?: Selection } = {}) => {
     const id = ++fileRequest.current;
+    setBusy(true);
     try {
+      const buf = await getBuffer();
       const trace = parseAbif(buf, fileName);
       const sha256 = await sha256Hex(buf);
       if (id !== fileRequest.current) return;
-      setFile({ trace, info: { fileName, sha256, bases: trace.bases.length, sampleName: trace.sampleName, ...(demoId ? { demoId } : {}) } });
+      if (opts.select) setSelection(opts.select);
+      setFile({ trace, info: { fileName, sha256, bases: trace.bases.length, sampleName: trace.sampleName, ...(opts.demoId ? { demoId: opts.demoId } : {}) } });
       setTrim(mottTrim(trace.quals, settings.trimCutoff));
       setForceOrientation(undefined);
       setShowSecondary(false);
@@ -188,31 +207,25 @@ export function App() {
       setFileError(
         e instanceof AbifError
           ? `${e.message} Make sure you picked the .ab1 file that came from the sequencing facility.`
-          : `Could not read ${fileName}.`,
+          : `Could not open ${fileName}: ${errorText(e)}`,
       );
-    }
-  };
-
-  const openFile = async (f: File) => {
-    setBusy(true);
-    try {
-      await openBuffer(await f.arrayBuffer(), f.name);
     } finally {
-      setBusy(false);
+      if (id === fileRequest.current) setBusy(false);
     }
   };
 
-  const openDemo = async (d: Demo) => {
+  const openFile = (f: File) => loadTrace(() => f.arrayBuffer(), f.name);
+
+  const openDemo = (d: Demo) => {
     const e = data?.entries.find((x) => x.entryId === d.entryId);
-    if (e) changeSelection({ population: e.population, line: e.line, entryId: e.entryId });
-    setBusy(true);
-    try {
-      await openBuffer(await loadDemoFile(d.file), d.file, d.id);
-    } catch (err) {
-      setFileError(errorText(err));
-    } finally {
-      setBusy(false);
+    if (!e) {
+      setFileError("This example's site is missing from the site list, so it cannot be opened. Please tell your instructor.");
+      return;
     }
+    void loadTrace(() => loadDemoFile(d.file), d.file, {
+      demoId: d.id,
+      select: { population: e.population, line: e.line, entryId: e.entryId },
+    });
   };
 
   const changeTrim = (t: BaseRange) => {
@@ -236,6 +249,34 @@ export function App() {
   const ready = Boolean(file && entry && locus);
   const revealed = interp.phase === "revealed" || interp.phase === "complete";
 
+  // Screen-reader announcements for the interpretation workflow.
+  const statusMessage =
+    interp.phase === "submitted"
+      ? analysisError
+        ? "Your interpretation was saved, but the automatic analysis could not finish. Try again or start over."
+        : "Your interpretation was saved. Waiting for the automatic analysis."
+      : interp.phase === "revealed"
+        ? interp.reconciliation
+          ? "Your reconciliation was saved. Use Finish this site when you are ready."
+          : "Your interpretation was saved. The automatic analysis is shown below."
+        : interp.phase === "complete"
+          ? "Finished. Your final call is saved."
+          : "";
+
+  // On reveal, move focus (and the view) to the step-6 heading.
+  const step6Heading = useRef<HTMLHeadingElement>(null);
+  const prevPhase = useRef(interp.phase);
+  useEffect(() => {
+    const prev = prevPhase.current;
+    prevPhase.current = interp.phase;
+    if (interp.phase !== "revealed" || prev === "revealed") return;
+    const h = step6Heading.current;
+    if (!h) return;
+    h.focus({ preventScroll: true });
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    h.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
+  }, [interp.phase]);
+
   return (
     <div className="app-shell min-h-dvh">
       <header className="mx-auto max-w-5xl px-4 pt-8 pb-4 sm:px-6 sm:pt-12">
@@ -249,6 +290,9 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-5 px-4 pb-16 sm:px-6">
+        <p data-testid="interpretation-status" role="status" aria-live="polite" className="sr-only">
+          {statusMessage}
+        </p>
         {dataError && (
           <Alert variant="destructive">
             <AlertTitle>The site data could not be loaded</AlertTitle>
@@ -285,11 +329,7 @@ export function App() {
                 <li>
                   The ends are usually messy; the shaded parts are <Term k="trim">trimmed</Term> off and not used.
                 </li>
-                <li>
-                  {highlight
-                    ? "The yellow band marks the read bases at the mPing site. Look closely there."
-                    : "Once a site is picked, a yellow band marks the read bases at the mPing site."}
-                </li>
+                <li>A yellow band marks the read bases at the mPing site when the read reaches it. Look closely there.</li>
               </ul>
               <Chromatogram trace={file.trace} trim={trim} onTrimChange={changeTrim} highlight={highlight} />
               <p className="text-xs text-muted-foreground">
@@ -376,6 +416,7 @@ export function App() {
               )}
             </>
           )}
+          {ready && <AdvancedSettings settings={settings} onChange={changeSettings} error={null} />}
         </StepCard>
 
         <StepCard n={5} title="Your interpretation" state={interp.phase === "evidence" ? (ready ? "active" : "todo") : "done"} lede="Decide what happened at this site before you see the app's answer.">
@@ -384,17 +425,14 @@ export function App() {
             state={interp}
             ready={ready}
             error={interp.phase === "evidence" ? interpError : null}
+            analysisError={analysisError}
             onSubmit={(call: CallType, justification: string) => {
-              try {
-                let s = interpretationReducer(interp, { type: "submit", call, justification });
-                if (fresh && analysis.result) s = interpretationReducer(s, { type: "reveal", automatic: analysis.result });
-                setInterp(s);
-                setInterpError(null);
-              } catch (e) {
-                if (!(e instanceof InterpretationError)) throw e;
-                setInterpError(e.message);
-              }
+              const submit: InterpretationAction = { type: "submit", call, justification };
+              if (fresh && analysis.result) act(submit, { type: "reveal", automatic: analysis.result });
+              else act(submit);
             }}
+            onRetry={() => setAttempt((n) => n + 1)}
+            onStartOver={resetInterpretation}
           />
           {interp.phase !== "evidence" && (
             <Button variant="ghost" size="sm" onClick={resetInterpretation}>
@@ -403,7 +441,7 @@ export function App() {
           )}
         </StepCard>
 
-        <StepCard n={6} title="Compare with the automatic analysis" state={revealed ? "active" : "todo"} lede="The app's own call, the evidence it used, and where you agree or differ.">
+        <StepCard n={6} headingRef={step6Heading} title="Compare with the automatic analysis" state={revealed ? "active" : "todo"} lede="The app's own call, the evidence it used, and where you agree or differ.">
           {revealed ? (
             <RevealPanel
               key={`${file?.info.sha256 ?? ""}|${entry?.entryId ?? ""}`}
@@ -419,7 +457,6 @@ export function App() {
           ) : (
             <p className="text-sm text-muted-foreground">Locked until you submit your interpretation in step 5.</p>
           )}
-          <AdvancedSettings settings={settings} onChange={changeSettings} error={null} />
         </StepCard>
       </main>
     </div>

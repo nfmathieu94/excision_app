@@ -182,8 +182,7 @@ export function AlignmentView({ result, chrom, showSecondary, maxSecondaryRatio 
   if (!panels.length)
     return (
       <p data-testid="alignment" className="text-sm text-muted-foreground">
-        No alignment yet: the expected sequences for this site could not be built
-        {result.reasons[0] ? ` (${result.reasons[0]})` : ""}.
+        The expected sequences for this site could not be built; ask your instructor.
       </p>
     );
 

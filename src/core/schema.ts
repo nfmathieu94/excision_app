@@ -104,15 +104,6 @@ export const DemoSchema = z
     title: z.string().min(1),
     description: z.string().min(1),
     lesson: z.string().min(1),
-    expectedCall: z.enum([
-      "precise_excision",
-      "insertion_footprint",
-      "deletion_footprint",
-      "complex_footprint",
-      "unchanged_insertion",
-      "inconclusive",
-    ]),
-    expectedSignature: z.string(),
   })
   .strict();
 

@@ -58,7 +58,7 @@ export function TraceLoader({ demos, loaded, error, busy, onFile, onDemo }: Trac
               variant={loaded?.demoId === d.id ? "default" : "outline"}
               size="sm"
               disabled={busy}
-              aria-label={`Try an example: example ${demoNumber(d)} (${d.id}), line ${demoLine(d)}, ${d.direction === "F" ? "forward" : "reverse"} read`}
+              aria-label={`Try an example: example ${demoNumber(d)}, line ${demoLine(d)}, ${d.direction === "F" ? "forward" : "reverse"} read`}
               onClick={() => onDemo(d)}
             >
               Example {demoNumber(d)}

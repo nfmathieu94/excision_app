@@ -124,10 +124,7 @@ export function LocusPicker({ entries, selection, onChange, entry, locus, locusE
       )}
       {locus?.geometry === "unsupported" && (
         <Alert>
-          <AlertDescription>
-            This site needs instructor review: the app cannot call it automatically
-            {locus.unsupportedReason ? ` (${locus.unsupportedReason})` : ""}. You can still look at the read.
-          </AlertDescription>
+          <AlertDescription>This site needs instructor review.</AlertDescription>
         </Alert>
       )}
       {locusError && (

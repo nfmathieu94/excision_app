@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 interface StepCardProps {
@@ -10,10 +10,12 @@ interface StepCardProps {
   id?: string;
   children: ReactNode;
   className?: string;
+  /** Lets the page move focus to this step's heading (it is focusable from script only). */
+  headingRef?: Ref<HTMLHeadingElement>;
 }
 
 /** A numbered notebook entry: large serif step number in the margin, title, then content. */
-export function StepCard({ n, title, lede, state = "active", id, children, className }: StepCardProps) {
+export function StepCard({ n, title, lede, state = "active", id, children, className, headingRef }: StepCardProps) {
   const headingId = `step-${n}-title`;
   return (
     <section
@@ -27,7 +29,7 @@ export function StepCard({ n, title, lede, state = "active", id, children, class
           {n}
         </span>
         <div className="min-w-0 pt-1">
-          <h2 id={headingId} className="font-display text-xl font-semibold tracking-tight sm:text-2xl">
+          <h2 id={headingId} ref={headingRef} tabIndex={-1} className="font-display scroll-mt-4 text-xl font-semibold tracking-tight outline-none sm:text-2xl">
             <span className="sr-only">Step {n}: </span>
             {title}
           </h2>

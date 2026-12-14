@@ -12,12 +12,18 @@ const readJson = (p: string): unknown => JSON.parse(readFileSync(p, "utf8"));
 const index = IndexSchema.parse(readJson(join(DATA, "index.json")));
 const mping = MpingSchema.parse(readJson(join(DATA, "mping.json"))).sequence;
 const demos = DemosSchema.parse(readJson(join(DEMO, "demos.json"))).demos;
+// The expected answers are test-only (never shipped with the site).
+const expected = readJson("tests/fixtures/demo-expected.json") as Record<string, { expectedCall: string; expectedSignature: string }>;
 
 describe("public demo traces", () => {
-  it("has the seven approved demos", () => expect(demos).toHaveLength(7));
+  it("has the seven approved demos, each with a test-only expected answer", () => {
+    expect(demos).toHaveLength(7);
+    expect(Object.keys(expected).sort()).toEqual(demos.map((d) => d.id).sort());
+  });
 
   for (const d of demos) {
-    it(`${d.id} (${d.title}) -> ${d.expectedCall}`, () => {
+    const want = expected[d.id]!;
+    it(`${d.id} (${d.title}) -> ${want.expectedCall}`, () => {
       const entry = index.entries.find((e) => e.entryId === d.entryId);
       expect(entry, d.entryId).toBeDefined();
       const locus = LocusSchema.parse(readJson(join(DATA, "loci", entry!.locusFile)));
@@ -25,8 +31,8 @@ describe("public demo traces", () => {
       const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
       const trace = parseAbif(ab, d.file);
       const r = classifyEntry({ trace, locus, entry: entry!, mping });
-      expect(r.call).toBe(d.expectedCall);
-      expect(r.signature).toBe(d.expectedSignature);
+      expect(r.call).toBe(want.expectedCall);
+      expect(r.signature).toBe(want.expectedSignature);
     });
   }
 });

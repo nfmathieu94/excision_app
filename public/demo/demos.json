@@ -7,9 +7,7 @@
       "direction": "R",
       "title": "Precise excision",
       "description": "A clean read straight across the excision site.",
-      "lesson": "The read joins the two flanks with no extra or missing bases, so the call is a precise excision.",
-      "expectedCall": "precise_excision",
-      "expectedSignature": "Perfect"
+      "lesson": "The read joins the two flanks with no extra or missing bases, so the call is a precise excision."
     },
     {
       "id": "demo-2",
@@ -18,9 +16,7 @@
       "direction": "F",
       "title": "Deletion footprint",
       "description": "The element left behind a 14 bp deletion at the excision site.",
-      "lesson": "Look for the gap in the alignment where the read skips 14 bases of the reference.",
-      "expectedCall": "deletion_footprint",
-      "expectedSignature": "39904173_D_14"
+      "lesson": "Look for the gap in the alignment where the read skips 14 bases of the reference."
     },
     {
       "id": "demo-3",
@@ -29,9 +25,7 @@
       "direction": "F",
       "title": "Insertion footprint",
       "description": "The element left behind a single extra T at the excision site.",
-      "lesson": "Look for one extra base in the read that is not in the reference, right at the junction.",
-      "expectedCall": "insertion_footprint",
-      "expectedSignature": "2675927_I_T"
+      "lesson": "Look for one extra base in the read that is not in the reference, right at the junction."
     },
     {
       "id": "demo-4",
@@ -40,9 +34,7 @@
       "direction": "F",
       "title": "Complex footprint",
       "description": "Excision left a mix of a small deletion and base changes at the site.",
-      "lesson": "Several different changes sit close together, so the footprint is complex rather than a single indel.",
-      "expectedCall": "complex_footprint",
-      "expectedSignature": "36270505_D_4-36270509_X_A-36270512_X_C"
+      "lesson": "Several different changes sit close together, so the footprint is complex rather than a single indel."
     },
     {
       "id": "demo-5",
@@ -51,9 +43,7 @@
       "direction": "F",
       "title": "Inconclusive: mixed peaks",
       "description": "The chromatogram shows overlapping peaks near the excision site.",
-      "lesson": "Double peaks suggest two alleles or a mixed sample, so the app refuses to call this read.",
-      "expectedCall": "inconclusive",
-      "expectedSignature": "15210312_I_T"
+      "lesson": "Double peaks suggest two alleles or a mixed sample, so the app refuses to call this read."
     },
     {
       "id": "demo-6",
@@ -62,9 +52,7 @@
       "direction": "R",
       "title": "Insertion footprint, other strand",
       "description": "The same sample as the previous example, read from the opposite strand, shows a clean extra T.",
-      "lesson": "Compare with the forward read of this sample: the reverse read is clean and confirms the extra T.",
-      "expectedCall": "insertion_footprint",
-      "expectedSignature": "15210312_I_T"
+      "lesson": "Compare with the forward read of this sample: the reverse read is clean and confirms the extra T."
     },
     {
       "id": "demo-7",
@@ -73,9 +61,7 @@
       "direction": "F",
       "title": "Inconclusive: read stops early",
       "description": "The sequencing read ends before it reaches far enough past the excision site.",
-      "lesson": "The trace is usable but too short on one side, so a change near the edge could be missed.",
-      "expectedCall": "inconclusive",
-      "expectedSignature": "7567217_I_C-7567225_I_C"
+      "lesson": "The trace is usable but too short on one side, so a change near the edge could be missed."
     }
   ]
 }
