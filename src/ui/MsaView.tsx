@@ -195,7 +195,7 @@ export function MsaView({ entryId, chrom, input, notOpen, onResult }: MsaViewPro
         (R = reverse-complemented). Colours compare every row with the empty site.
       </p>
       {notOpen > 0 && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground" data-testid="msa-not-open">
           {plural(notOpen, "read saved", "reads saved")} for this site {notOpen === 1 ? "is" : "are"} not open in this session; reopen{" "}
           {notOpen === 1 ? "it" : "them"} in step 2 to add {notOpen === 1 ? "it" : "them"} here.
         </p>

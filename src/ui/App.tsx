@@ -39,8 +39,9 @@ import {
   type SiteWork,
   type ToolLogEntry,
 } from "@/core/persistence";
+import { msaRowSource, frozenRequest } from "@/core/msaEvidence";
 import { buildMsaInput, type MsaInput, type MsaReadSource } from "@/core/msaInput";
-import { alignmentExcerpt, buildReport, MAX_REPORT_FILE_BYTES, nonDefaultSettings, parseReport, siteInfo, type ReportMsa, type ReportV1 } from "@/core/report";
+import { alignmentExcerpt, buildReport, MAX_REPORT_FILE_BYTES, parseReport, siteInfo, type ReportMsa, type ReportV1 } from "@/core/report";
 import { CALL_INFO } from "@/core/presentation";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "@/core/settings";
 import { mottTrim } from "@/core/trim";
@@ -99,17 +100,6 @@ function evidenceFrom(req: AnalysisRequest, r: CallResult): ReadEvidence {
   };
 }
 
-/** The analysis request was made on exactly the evidence frozen at the reveal (trim, settings, chosen strand). */
-function matchesEvidence(req: AnalysisRequest, ev: ReadEvidence): boolean {
-  const strand = ev.orientationChosenBy === "student" ? ev.orientation : undefined;
-  return (
-    req.trim?.start === ev.trim.start &&
-    req.trim?.end === ev.trim.end &&
-    JSON.stringify(nonDefaultSettings(req.settings ?? DEFAULT_SETTINGS)) === JSON.stringify(nonDefaultSettings(ev.settings)) &&
-    (req.forceOrientation ?? null) === (strand ?? null)
-  );
-}
-
 /** A read's status in plain words, for the list of reads saved for a site. */
 function readStatus(r: ReadWork): string {
   const s = r.interpretation;
@@ -142,9 +132,13 @@ export function App() {
   const [frozen, setFrozen] = useState<ReadonlyMap<string, ReadEvidence>>(() => frozenEvidence(initial.work));
   /** The junction highlight at each read's reveal (memory only: needs the analysis), so the report picture matches the frozen trim. */
   const frozenHighlights = useRef(new Map<string, BaseRange | undefined>());
+  /** Reads (entryId|sha256) whose MSA row already holds the analysis made on their frozen evidence (memory only). */
+  const msaFrozen = useRef(new Set<string>());
   const freezeEvidence = (key: string | null, ev: ReadEvidence, result: CallResult) => {
     if (key === null) return;
     if (!frozenHighlights.current.has(key)) frozenHighlights.current.set(key, junctionHighlight(result));
+    // The analysis revealed now is the one already in the MSA (the request matched this evidence).
+    msaFrozen.current.add(key);
     setFrozen((m) => (m.has(key) ? m : new Map(m).set(key, ev)));
   };
 
@@ -387,12 +381,27 @@ export function App() {
         (result) => {
           if (latest.current !== mine) return;
           setAnalysis({ request, attempt, result });
-          // After the reveal a read's MSA row keeps the analysis made on the frozen evidence (as the report does):
-          // later trim/setting/strand changes update the pairwise view only.
+          // After the reveal a read's MSA row shows the evidence the call was made on (as the report does): later
+          // trim/setting/strand changes update the pairwise view only. When the live request differs from the
+          // frozen evidence (e.g. a read revealed in an earlier session, reopened and changed), the MSA gets its
+          // own analysis of the frozen evidence, once per read.
           const f = traceFiles.current.get(request.trace);
-          const ev = f ? frozenRef.current.get(interpretationKey(request.entry.entryId, f.sha256)) : undefined;
-          if (f && result.alleles && (!ev || matchesEvidence(request, ev)))
-            setMsaReads((m) => new Map(m).set(request.entry.entryId, new Map(m.get(request.entry.entryId)).set(f.sha256, { fileName: f.fileName, result })));
+          const id = request.entry.entryId;
+          const key = f ? interpretationKey(id, f.sha256) : null;
+          const ev = key ? frozenRef.current.get(key) : undefined;
+          const putMsa = (r: CallResult) =>
+            f && r.alleles && setMsaReads((m) => new Map(m).set(id, new Map(m.get(id)).set(f.sha256, { fileName: f.fileName, result: r })));
+          const how = key ? msaRowSource(request, ev, msaFrozen.current.has(key)) : "live";
+          if (how === "live" || how === "live-frozen") {
+            if (how === "live-frozen" && key) msaFrozen.current.add(key);
+            putMsa(result);
+          } else if (how === "analyze-frozen" && key && ev) {
+            msaFrozen.current.add(key);
+            analyze(frozenRequest(request, ev)).then(
+              (r) => msaFrozen.current.has(key) && putMsa(r),
+              () => msaFrozen.current.delete(key),
+            );
+          }
           // A submitted call waiting for its analysis is revealed as soon as the analysis arrives.
           const s = interpRef.current;
           if (s.phase === "submitted") {
@@ -531,10 +540,16 @@ export function App() {
     const open = entry ? msaReads.get(entry.entryId) : undefined;
     if (!open) return [];
     const order = savedOrder ? savedOrder.split(",") : [];
-    const keys = [...order.filter((k) => open.has(k)), ...[...open.keys()].filter((k) => !order.includes(k))];
-    return keys.map((k) => open.get(k)!);
+    const unsaved = [...open.keys()].filter((k) => !order.includes(k));
+    // readNumber = position in the site's read list (the report's order); reads not saved yet come after.
+    return [
+      ...order.flatMap((k, i) => (open.has(k) ? [{ ...open.get(k)!, readNumber: i + 1 }] : [])),
+      ...unsaved.map((k, j) => ({ ...open.get(k)!, readNumber: order.length + j + 1 })),
+    ];
   }, [entry, msaReads, savedOrder]);
-  const msaNotOpen = msaSite?.reads.filter((r) => !(entry && msaReads.get(entry.entryId)?.has(r.sha256))).length ?? 0;
+  // Saved reads that are neither in the alignment nor the read open now (that one joins once analysed).
+  const msaNotOpen =
+    msaSite?.reads.filter((r) => r.sha256 !== file?.info.sha256 && !(entry && msaReads.get(entry.entryId)?.has(r.sha256))).length ?? 0;
   const msaInput = useMemo<MsaInput | null>(() => {
     const alleles = msaSources[0]?.result.alleles;
     return alleles ? buildMsaInput(msaSources, alleles) : null;
@@ -603,6 +618,7 @@ export function App() {
     setSnapshots(new Map());
     setMsaReads(new Map());
     setMsaRuns(new Map());
+    msaFrozen.current = new Set();
     setFile(null);
     setBusy(false);
     setFileError(null);

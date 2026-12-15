@@ -121,6 +121,12 @@ describe("buildMsaInput", () => {
     expect(r.coverage).toEqual({ covered: 366, total: 366, startsInside: false, endsInside: false });
   });
 
+  it("numbers reads by their position in the site's read list when given", () => {
+    const r = { ...source("b.ab1", L.slice(250) + TSD + R.slice(0, 300)), readNumber: 3 };
+    const s = buildMsaInput([r], alleles).sequences.at(-1)!;
+    expect(s).toMatchObject({ name: "read3_F_b", shortName: "read3_F", label: "Read 3 (F)" });
+  });
+
   it("names a single reference-site inserted allele expected_mPing", () => {
     const one: ExpectedAlleles = { ...alleles, inserted: [{ ...alleles.inserted[0]!, label: "HEG4 with mPing (reference)" }] };
     expect(buildMsaInput([], one).sequences.map((s) => s.name)).toEqual(["expected_empty", "expected_mPing"]);

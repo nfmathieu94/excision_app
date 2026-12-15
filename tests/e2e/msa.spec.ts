@@ -111,3 +111,38 @@ test.describe("phone width", () => {
     expect(hits).toEqual([]);
   });
 });
+
+test("a read revealed before a reload rejoins the alignment when reopened (frozen evidence), with no 'reopen' prompt", async ({ page }) => {
+  test.slow();
+  const hits = await forbidBiowasm(page);
+  await page.goto("./");
+  await openDemo(page, "demo-5");
+  await msaDone(page);
+  await openDemo(page, "demo-6");
+  await expect(page.getByTestId("msa-row")).toHaveCount(5, { timeout: 45_000 });
+  await msaDone(page);
+  // Reveal demo-6, then change its trim afterwards (the pairwise view follows; the MSA keeps the frozen evidence).
+  await page.getByRole("radiogroup", { name: "Your call" }).getByLabel("Insertion footprint").check();
+  await page.getByLabel("Explain your reasoning").fill("One extra T next to the TSD.");
+  await page.getByRole("button", { name: "Submit my interpretation" }).click();
+  await page.getByRole("button", { name: "Finish this site" }).click();
+  await page.getByRole("button", { name: "Move trim start one base right" }).click();
+  await msaDone(page);
+  const before = await page.getByTestId("msa-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-name")));
+  expect(before).toHaveLength(5);
+
+  await page.reload();
+  await openDemo(page, "demo-6");
+  await expect(page.getByTestId("complete")).toBeVisible();
+  await msaDone(page);
+  // demo-5 (saved, not reopened) is the only read not in the alignment; demo-6 keeps its saved read number.
+  await expect(page.getByTestId("msa-not-open")).toContainText("1 read saved");
+  const names = await page.getByTestId("msa-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-name")));
+  expect(names).toEqual(["expected_empty", "expected_mPing_plus", "expected_mPing_minus", R]);
+  await openDemo(page, "demo-5");
+  await expect(page.getByTestId("msa-row")).toHaveCount(5, { timeout: 45_000 });
+  await msaDone(page);
+  await expect(page.getByTestId("msa-not-open")).toHaveCount(0);
+  expect(await page.getByTestId("msa-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-name")))).toEqual(before);
+  expect(hits).toEqual([]);
+});

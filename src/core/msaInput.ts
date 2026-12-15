@@ -9,7 +9,7 @@
 // inside that allele's window, in genome orientation (a reverse read is reverse-complemented). Bases the local
 // alignment does not reach are left out; `coverage` and `note` say how much of the window a read covers.
 // Order: expected_empty, the inserted allele(s), then reads in the order given (the caller passes the site's
-// saved-read order, so read numbers match the report).
+// saved-read order and each read's position in it, so read numbers match the report's read list).
 import type { Allele, ExpectedAlleles } from "./alleles";
 import type { CallResult, Orientation } from "./classify";
 import { readIntervalForTarget } from "./events";
@@ -24,6 +24,8 @@ export type MsaRole = "expected_empty" | "expected_inserted" | "read";
 
 export interface MsaReadSource {
   fileName: string;
+  /** 1-based position in the site's read list (as numbered in the report); default: order among included reads. */
+  readNumber?: number;
   result: Pick<CallResult, "best" | "reads" | "alleles">;
 }
 
@@ -136,7 +138,7 @@ export function buildMsaInput(reads: readonly MsaReadSource[], alleles: Expected
 
   const skipped: MsaInput["skipped"] = [];
   let k = 0;
-  for (const { fileName, result } of reads) {
+  for (const { fileName, result, readNumber } of reads) {
     const best = result.best;
     const allele = !best ? undefined : best.kind === "empty" ? alleles.empty : alleles.inserted[best.insertedIndex ?? 0];
     if (!best || !allele) {
@@ -160,10 +162,11 @@ export function buildMsaInput(reads: readonly MsaReadSource[], alleles: Expected
     const seq = read.seq.slice(r.start, r.end);
     const tag = best.orientation === "reverse" ? "R" : "F";
     const note = coverageNote(coverage);
+    const num = readNumber ?? k + 1;
     sequences.push({
-      name: msaSequenceName(k, best.orientation, fileName),
-      shortName: `read${k + 1}_${tag}`,
-      label: `Read ${k + 1} (${tag})`,
+      name: msaSequenceName(num - 1, best.orientation, fileName),
+      shortName: `read${num}_${tag}`,
+      label: `Read ${num} (${tag})`,
       role: "read",
       seq,
       gpos: Array.from(seq, () => null),
