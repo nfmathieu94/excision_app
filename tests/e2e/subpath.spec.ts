@@ -18,4 +18,7 @@ test("works when served under /excision_app/", async ({ page }) => {
   await expect(page.getByTestId("genome-browser")).toBeVisible();
   await expect(page.getByTestId("site-marker")).toBeVisible();
   await expect(page.getByTestId("region-error")).toHaveCount(0);
+  // The report reads the data manifest under the sub-path too.
+  await page.getByTestId("report-button-step7").click();
+  await expect(page.getByTestId("report-view")).toContainText("v1 · MSU7");
 });

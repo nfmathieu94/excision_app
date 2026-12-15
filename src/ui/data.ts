@@ -1,7 +1,7 @@
 // Fetch and validate the public data files. Paths are relative to the Vite base (the site is served under a
 // sub-path on GitHub Pages), so never use absolute "/data/..." URLs.
 import type { z } from "zod";
-import { DemosSchema, IndexSchema, LocusSchema, MpingSchema, RegionSchema, type Demo, type IndexEntry, type Locus, type Region } from "@/core/schema";
+import { DemosSchema, IndexSchema, LocusSchema, ManifestSchema, MpingSchema, RegionSchema, type Demo, type IndexEntry, type Locus, type Region } from "@/core/schema";
 
 export const publicUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
@@ -64,4 +64,11 @@ export async function loadDemoFile(file: string): Promise<ArrayBuffer> {
   const res = await fetch(publicUrl(`demo/${file}`));
   if (!res.ok) throw new Error(`Could not load the example file (HTTP ${res.status}).`);
   return res.arrayBuffer();
+}
+
+export type Manifest = z.infer<typeof ManifestSchema>;
+
+/** Data version and input hashes for reports (public/data/manifest.json). */
+export function loadManifest(): Promise<Manifest> {
+  return fetchJson("data/manifest.json", ManifestSchema);
 }
