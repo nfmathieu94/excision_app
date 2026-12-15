@@ -36,6 +36,16 @@
   footprint) ships: the app computes the location only when the student submits (checked: built `dist/` has no
   answer-key fields).
 
+## Student work and reports (2026-12-15)
+- Per-site work autosaves in the student's own browser only (`localStorage` key `mping-excision-explorer:work:v1`,
+  `src/core/persistence.ts`). Stored: file name, SHA-256, sample name, base count, demo id, orientation, trim,
+  settings, troubleshooting log, alignment excerpt text, interpretation/location answer states, the location
+  explanation shown at the reveal, name/section typed in the report view, last site. Never trace contents or
+  chromatogram images. "Clear my work" (footer, confirm first) removes it. Nothing is uploaded.
+- Reports (`src/core/report.ts`) contain only what the student saw or did: the app's answers appear only after
+  their reveal (`parseReport` rejects a file with an app answer on an unrevealed section). Reports from demo traces
+  are marked `example: true` and "Example — not your data".
+
 ## Guard
 - `tests/unit/public-data.test.ts` fails if `public/data` contains signatures, call statuses, student names or
   sheet notes, or (also in `public/demo`) `siteFeatureClass`, `siteGenes`, `Nkb_upstream/downstream` or

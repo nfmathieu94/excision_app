@@ -79,7 +79,9 @@ docs/           decisions, plans, progress notes
 ## Status
 
 Vertical slice done: data prep, AB1 parser, chromatogram, alignment, classifier, guided workflow, demos, CI.
-Next (Milestone 5): MUSCLE multiple alignment (self-hosted), gene diagram, guided questions, report export.
+Per-site report: print view (Print → Save as PDF) and a re-openable JSON (`src/core/report.ts`); work autosaves in
+the browser only (`src/core/persistence.ts`), with "Clear my work" in the footer.
+Next (Milestone 5): guided questions, MUSCLE multiple alignment (self-hosted).
 Open: insertion-position convention vs the pipeline (7 traces differ by 1 bp).
 
 ## License
