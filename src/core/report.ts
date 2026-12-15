@@ -3,7 +3,8 @@
 //
 // Only what the student saw or did goes in: their answers, the app's answers once revealed (never before), the
 // reconciliation and final answer, the read metadata, trims, changed settings, troubleshooting log and the
-// alignment excerpt shown in step 4. No answer-key data exists in the app, and none is added here.
+// alignment excerpt shown in step 4 (and, optionally, the site's MUSCLE multiple-alignment excerpt, `msa`). No
+// answer-key data exists in the app, and none is added here.
 // Determinism: `buildReport` writes fields in a fixed order and `reportToJson` re-serialises through the strict
 // schema, so the same report always gives the same bytes. `generatedAt` and the chromatogram images are supplied
 // by the caller (the UI), which keeps this module free of clocks and canvases.
@@ -124,6 +125,20 @@ const ReadSchema = z
   })
   .strict();
 
+/** The site's MUSCLE multiple alignment as shown in step 4 (optional: absent from older reports and when it did
+ *  not run). */
+const MsaSchema = z
+  .object({
+    tool: z.literal("MUSCLE"),
+    /** MUSCLE's self-reported version. */
+    version: z.string().max(100),
+    /** Where the program came from (the self-hosted Biowasm package). */
+    package: z.string().max(100),
+    sequences: z.array(z.string().max(200)).max(MAX_REPORT_READS + 10),
+    excerpt: Text,
+  })
+  .strict();
+
 export const ReportV1Schema = z
   .object({
     schema: z.literal(REPORT_SCHEMA_ID),
@@ -156,6 +171,7 @@ export const ReportV1Schema = z
       })
       .strict(),
     reads: z.array(ReadSchema).max(MAX_REPORT_READS),
+    msa: MsaSchema.optional(),
     location: LocationSchema,
   })
   .strict();
@@ -165,6 +181,7 @@ export type ReportRead = ReportV1["reads"][number];
 export type ReportSite = ReportV1["site"];
 export type ReportFootprint = ReportRead["footprint"];
 export type ReportLocation = ReportV1["location"];
+export type ReportMsa = NonNullable<ReportV1["msa"]>;
 
 export interface ReportMeta {
   /** ISO 8601 timestamp (the UI passes the time the report was generated). */
@@ -175,6 +192,8 @@ export interface ReportMeta {
   site: ReportSite;
   /** sha256 → PNG data URL of the chromatogram around the junction (only reads whose trace is open). */
   chromatograms?: Readonly<Record<string, string>>;
+  /** The site's multiple alignment, when it ran (the UI supplies it; not saved in the browser). */
+  msa?: ReportMsa;
 }
 
 // ---- Building -----------------------------------------------------------------------------------------------
@@ -306,6 +325,7 @@ export function buildReport(site: SiteWork, meta: ReportMeta): ReportV1 {
     student: { name: meta.student.name.trim(), section: meta.student.section.trim() },
     site: { ...meta.site, donorParents: [...meta.site.donorParents] },
     reads,
+    ...(meta.msa ? { msa: { ...meta.msa, sequences: [...meta.msa.sequences] } } : {}),
     location: locationSection(site),
   };
 }
