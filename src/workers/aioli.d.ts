@@ -12,6 +12,8 @@ declare module "@biowasm/aioli" {
     urlCDN?: string;
     printInterleaved?: boolean;
     debug?: boolean;
+    /** "prd" = urlCDN as given; "stg" would switch to Biowasm's staging CDN. */
+    env?: "prd" | "stg";
   }
   export interface AioliCli {
     mount(files: { name: string; data: string | Blob }[]): Promise<string[]>;

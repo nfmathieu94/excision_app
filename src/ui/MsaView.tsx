@@ -133,20 +133,27 @@ export function MsaView({ entryId, chrom, input, notOpen, onResult }: MsaViewPro
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
 
+  // Keyed on the FASTA text: a new `input` object with the same sequences (e.g. a re-render) does not re-run MUSCLE.
+  const fasta = input.fasta;
+  const inputRef = useRef(input);
+  useEffect(() => {
+    inputRef.current = input;
+  }, [input]);
   useEffect(() => {
     if (readCount === 0) return;
-    let alive = true;
-    const fasta = input.fasta;
+    const inp = inputRef.current;
+    const ctrl = new AbortController();
     const t = setTimeout(() => {
       import("@/workers/msaClient")
         .then(async ({ runMuscle, MUSCLE_PACKAGE }) => {
-          const res = await runMuscle(fasta);
-          const layout = buildMsaLayout(input, parseAlignedFasta(res.aligned));
+          // One pending job per panel; a job whose input changed before it started is skipped.
+          const res = await runMuscle(fasta, { key: `msa-panel:${entryId}`, signal: ctrl.signal });
+          const layout = buildMsaLayout(inp, parseAlignedFasta(res.aligned));
           return { res, layout, pkg: MUSCLE_PACKAGE };
         })
         .then(
           ({ res, layout, pkg }) => {
-            if (!alive) return;
+            if (ctrl.signal.aborted) return;
             setRun({ fasta, status: "done", layout, version: res.version });
             onResult(entryId, fasta, {
               tool: "MUSCLE",
@@ -157,17 +164,17 @@ export function MsaView({ entryId, chrom, input, notOpen, onResult }: MsaViewPro
             });
           },
           (e) => {
-            if (!alive) return;
+            if (ctrl.signal.aborted || (e instanceof Error && e.name === "AbortError")) return;
             setRun({ fasta, status: "error", error: errorText(e) });
             onResult(entryId, fasta, null);
           },
         );
     }, MSA_DEBOUNCE_MS);
     return () => {
-      alive = false;
+      ctrl.abort();
       clearTimeout(t);
     };
-  }, [input, readCount, entryId, chrom, onResult, attempt]);
+  }, [fasta, readCount, entryId, chrom, onResult, attempt]);
 
   const current = run && run.fasta === input.fasta ? run : null;
   const shown = current ?? (run?.status === "done" ? run : null); // keep the last picture while re-running

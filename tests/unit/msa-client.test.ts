@@ -93,3 +93,68 @@ describe("createMsaRunner", () => {
     await expect(run(">a\nAC\n")).rejects.toThrow(/could not be loaded/);
   });
 });
+
+describe("stale and queued runs", () => {
+  /** A CLI whose exec waits until released, so jobs pile up in the queue. */
+  function gatedCli() {
+    const base = fakeCli();
+    const gates: (() => void)[] = [];
+    const cli = fakeCli({
+      mount: base.mount,
+      cat: base.cat,
+      exec: vi.fn(async (cmd: string) => {
+        await new Promise<void>((r) => gates.push(r));
+        return base.exec(cmd);
+      }),
+    });
+    const release = async () => {
+      while (!gates.length) await new Promise((r) => setTimeout(r, 1));
+      gates.shift()!();
+    };
+    return { cli, release };
+  }
+
+  it("skips a queued job whose caller is gone (aborted signal) and does not cache it", async () => {
+    const { cli, release } = gatedCli();
+    const run = createMsaRunner({ createCli: async () => cli, timeoutMs: 1000 });
+    const first = run(">a\nA\n");
+    const ctrl = new AbortController();
+    const stale = run(">b\nC\n", { signal: ctrl.signal });
+    ctrl.abort();
+    await release();
+    await expect(first).resolves.toBeTruthy();
+    await expect(stale).rejects.toMatchObject({ name: "AbortError" });
+    expect(cli.exec).toHaveBeenCalledTimes(1);
+    const again = run(">b\nC\n");
+    await release();
+    await expect(again).resolves.toBeTruthy();
+  });
+
+  it("keeps only the latest pending job per key", async () => {
+    const { cli, release } = gatedCli();
+    const run = createMsaRunner({ createCli: async () => cli, timeoutMs: 1000 });
+    const running = run(">a\nA\n", { key: "panel" });
+    const older = run(">b\nC\n", { key: "panel" });
+    const other = run(">x\nT\n", { key: "other-panel" });
+    const newest = run(">c\nG\n", { key: "panel" });
+    await expect(older).rejects.toMatchObject({ name: "AbortError" });
+    for (let i = 0; i < 3; i++) await release();
+    await expect(Promise.all([running, other, newest])).resolves.toHaveLength(3);
+    expect(cli.exec).toHaveBeenCalledTimes(3);
+  });
+
+  it("starts the run timeout only after the aligner has loaded (loading has its own, longer limit)", async () => {
+    let ready!: (c: AioliCli) => void;
+    const cli = fakeCli();
+    const run = createMsaRunner({ createCli: () => new Promise<AioliCli>((r) => (ready = r)), timeoutMs: 20, loadTimeoutMs: 1000 });
+    const p = run(">a\nAC\n");
+    await new Promise((r) => setTimeout(r, 60)); // longer than the run timeout, shorter than the load timeout
+    ready(cli);
+    await expect(p).resolves.toMatchObject({ version: "5.2.linux32" });
+  });
+
+  it("gives up loading after the load timeout", async () => {
+    const run = createMsaRunner({ createCli: () => new Promise<AioliCli>(() => {}), timeoutMs: 1000, loadTimeoutMs: 20 });
+    await expect(run(">a\nAC\n")).rejects.toThrow(/could not be loaded/);
+  });
+});
