@@ -72,6 +72,7 @@
     --input: oklch(0.85 0.02 85);
     --ring: oklch(0.6 0.11 152);
     --tsd: oklch(0.9 0.15 95);
+    --tsd-foreground: oklch(0.3 0.05 70);
     --tsd-edge: oklch(0.72 0.16 80);
     --mismatch: oklch(0.86 0.09 25);
     --ins: oklch(0.86 0.08 245);
@@ -114,7 +115,9 @@
     --border: oklch(1 0 0 / 13%);
     --input: oklch(1 0 0 / 17%);
     --ring: oklch(0.6 0.11 152);
-    --tsd: oklch(0.55 0.12 90);
+    /* L 0.5: ≥ 4.5:1 for light text on the highlight (tests/unit/contrast.test.ts). */
+    --tsd: oklch(0.5 0.11 88);
+    --tsd-foreground: oklch(0.97 0.02 90);
     --tsd-edge: oklch(0.8 0.15 90);
     --mismatch: oklch(0.48 0.13 25);
     --ins: oklch(0.47 0.12 250);
@@ -278,7 +281,7 @@
   .genome-flag {
     position: absolute; bottom: 0; transform: translateX(-50%); white-space: nowrap;
     font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; line-height: 1.3rem;
-    padding: 0 0.5rem; border-radius: 999px; color: var(--accent-foreground);
+    padding: 0 0.5rem; border-radius: 999px; color: var(--tsd-foreground);
     background: var(--tsd); box-shadow: inset 0 0 0 1px var(--tsd-edge);
   }
   .genome-flag-off { transform: none; background: var(--muted); color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
