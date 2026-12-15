@@ -35,8 +35,8 @@ All answers are saved in the per-site report. *Suggested minimum: 2–3 sentence
 ## A. Bioinformatics tool cards (one per step)
 
 *Each step gets a small "Tool used here" card naming the tool, with one line on what the app does with it.
-The same three questions repeat for each tool so students build a habit; you may want students to answer only 2–3
-of the cards instead of all of them.*
+The same three questions repeat for each tool so students build a habit. Instructor decision 2026-12-15: all three
+questions on all five cards are **required**.*
 
 **For each tool card, the student answers:**
 
