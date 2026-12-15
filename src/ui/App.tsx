@@ -12,9 +12,11 @@ import {
   type InterpretationAction,
   type InterpretationState,
 } from "@/core/interpretation";
+import { siteLocation } from "@/core/location";
+import { locationWorkflow, toAppLocation, type LocationAction, type LocationAnswer, type LocationState } from "@/core/locationAnswer";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "@/core/settings";
 import { mottTrim } from "@/core/trim";
-import type { Demo } from "@/core/schema";
+import type { Demo, Region } from "@/core/schema";
 import { analyze } from "@/workers/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,12 +24,13 @@ import { Chromatogram } from "./Chromatogram";
 import { AlignmentView, ALIGNMENT_FLANK } from "./AlignmentView";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { InterpretationPanel } from "./InterpretationPanel";
+import { LocationStep } from "./LocationStep";
 import { LocusPicker, type Selection } from "./LocusPicker";
 import { RevealPanel } from "./RevealPanel";
 import { StepCard } from "./StepCard";
 import { Term } from "./Term";
 import { TraceLoader, type LoadedTrace } from "./TraceLoader";
-import { loadAppData, loadDemoFile, loadLocus, type AppData } from "./data";
+import { loadAppData, loadDemoFile, loadLocus, loadRegion, type AppData } from "./data";
 
 /** Wait this long after the last trim/settings change before re-running the analysis. */
 const ANALYSIS_DEBOUNCE_MS = 200;
@@ -91,7 +94,59 @@ export function App() {
   const locus = entry && locusState?.file === entry.locusFile ? (locusState.locus ?? null) : null;
   const locusError = entry && locusState?.file === entry.locusFile ? (locusState.error ?? null) : null;
 
-  // Step 2-4: the read and the troubleshooting tools.
+  // Step 2: where the site is in the genome (gene models around it), recorded then revealed. The state belongs to
+  // one site: a different site (or none) reads as a fresh start, so changing the site resets this step.
+  const [regionState, setRegionState] = useState<{ file: string; region?: Region; error?: string } | null>(null);
+  useEffect(() => {
+    if (!entry) return;
+    let alive = true;
+    loadRegion(entry.locusFile).then(
+      (region) => alive && setRegionState({ file: entry.locusFile, region }),
+      (e) => alive && setRegionState({ file: entry.locusFile, error: errorText(e) }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [entry]);
+  const region = entry && regionState?.file === entry.locusFile ? (regionState.region ?? null) : null;
+  const regionError = entry && regionState?.file === entry.locusFile ? (regionState.error ?? null) : null;
+  const [locStore, setLocStore] = useState<{ entryId: string | null; state: LocationState; error: string | null }>(() => ({
+    entryId: null,
+    state: locationWorkflow.initial(),
+    error: null,
+  }));
+  const locFresh = { entryId: entry?.entryId ?? null, state: locationWorkflow.initial(), error: null };
+  /** Forget the location answer unless it belongs to `entryId` (coming back to a site starts it afresh). */
+  const resetLocationUnless = (entryId: string | undefined) =>
+    setLocStore((cur) => (cur.entryId === (entryId ?? null) ? cur : { entryId: null, state: locationWorkflow.initial(), error: null }));
+  const locCurrent = locStore.entryId === (entry?.entryId ?? null) ? locStore : locFresh;
+  // Location actions come only from event handlers (no async callbacks), so the render's state is current.
+  const actLocation = (...actions: LocationAction[]) => {
+    const cur = locCurrent;
+    try {
+      const state = actions.reduce(locationWorkflow.reducer, cur.state);
+      setLocStore({ entryId: cur.entryId, state, error: null });
+    } catch (e) {
+      if (!(e instanceof InterpretationError)) throw e;
+      setLocStore({ ...cur, error: e.message });
+    }
+  };
+  const submitLocation = (answer: LocationAnswer, justification: string) => {
+    if (!region) return;
+    // The app's location is computed only now, after the student has committed.
+    actLocation({ type: "submit", answer, justification }, { type: "reveal", app: toAppLocation(siteLocation(region, region.site)) });
+  };
+  const loc = locCurrent.state;
+  const locationStatus =
+    loc.phase === "revealed"
+      ? loc.reconciliation
+        ? "Your location reconciliation was saved. Use Finish the location step when you are ready."
+        : "Your location answer was saved. The app's location is shown below it."
+      : loc.phase === "complete"
+        ? "Location step finished. Your final location is saved."
+        : "";
+
+  // Steps 3-5: the read and the troubleshooting tools.
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,7 +164,7 @@ export function App() {
       return [...log, { n: log.length + 1, tool, detail }];
     });
 
-  // Steps 5-6: interpretation. Every transition goes through `act`, which reads the latest state from a ref (no
+  // Steps 6-7: interpretation. Every transition goes through `act`, which reads the latest state from a ref (no
   // stale closures: the async analysis callback and event handlers may interleave).
   const [interp, setInterpState] = useState<InterpretationState>(initialInterpretation);
   const interpRef = useRef(interp);
@@ -177,6 +232,7 @@ export function App() {
   const changeSelection = (s: Selection) => {
     setSelection(s);
     if (s.entryId !== selection.entryId) {
+      resetLocationUnless(s.entryId);
       resetInterpretation();
       setForceOrientation(undefined);
     }
@@ -192,7 +248,10 @@ export function App() {
       const trace = parseAbif(buf, fileName);
       const sha256 = await sha256Hex(buf);
       if (id !== fileRequest.current) return;
-      if (opts.select) setSelection(opts.select);
+      if (opts.select) {
+        setSelection(opts.select);
+        resetLocationUnless(opts.select.entryId);
+      }
       setFile({ trace, info: { fileName, sha256, bases: trace.bases.length, sampleName: trace.sampleName, ...(opts.demoId ? { demoId: opts.demoId } : {}) } });
       setTrim(mottTrim(trace.quals, settings.trimCutoff));
       setForceOrientation(undefined);
@@ -263,14 +322,14 @@ export function App() {
           ? "Finished. Your final call is saved."
           : "";
 
-  // On reveal, move focus (and the view) to the step-6 heading.
-  const step6Heading = useRef<HTMLHeadingElement>(null);
+  // On reveal, move focus (and the view) to the step-7 heading.
+  const step7Heading = useRef<HTMLHeadingElement>(null);
   const prevPhase = useRef(interp.phase);
   useEffect(() => {
     const prev = prevPhase.current;
     prevPhase.current = interp.phase;
     if (interp.phase !== "revealed" || prev === "revealed") return;
-    const h = step6Heading.current;
+    const h = step7Heading.current;
     if (!h) return;
     h.focus({ preventScroll: true });
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -293,6 +352,9 @@ export function App() {
         <p data-testid="interpretation-status" role="status" aria-live="polite" className="sr-only">
           {statusMessage}
         </p>
+        <p data-testid="location-status" role="status" aria-live="polite" className="sr-only">
+          {locationStatus}
+        </p>
         {dataError && (
           <Alert variant="destructive">
             <AlertTitle>The site data could not be loaded</AlertTitle>
@@ -308,12 +370,31 @@ export function App() {
           )}
         </StepCard>
 
-        <StepCard n={2} title="Open your sequencing file" state={file ? "done" : "active"} lede="The .ab1 file from the sequencing facility for this RIL and site.">
+        <StepCard
+          n={2}
+          title="Where is the site in the genome?"
+          state={!entry ? "todo" : loc.phase === "complete" ? "done" : "active"}
+          lede="The rice gene models around your site. Work out where the site lies relative to the genes before you see the app's answer."
+        >
+          <LocationStep
+            hasSite={entry !== null}
+            region={region}
+            regionError={regionError}
+            state={loc}
+            error={locCurrent.error}
+            onSubmit={submitLocation}
+            onReconcile={(text, final) => actLocation({ type: "reconcile", text, final })}
+            onComplete={() => actLocation({ type: "complete" })}
+            onStartOver={() => actLocation({ type: "reset" })}
+          />
+        </StepCard>
+
+        <StepCard n={3} title="Open your sequencing file" state={file ? "done" : "active"} lede="The .ab1 file from the sequencing facility for this RIL and site.">
           <TraceLoader demos={data?.demos ?? []} loaded={file?.info ?? null} error={fileError} busy={busy} onFile={openFile} onDemo={openDemo} />
         </StepCard>
 
         <StepCard
-          n={3}
+          n={4}
           title="Inspect the chromatogram"
           state={file ? "active" : "todo"}
           lede={
@@ -338,12 +419,12 @@ export function App() {
               </p>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">Open a file or an example in step 2 to see its chromatogram.</p>
+            <p className="text-sm text-muted-foreground">Open a file or an example in step 3 to see its chromatogram.</p>
           )}
         </StepCard>
 
         <StepCard
-          n={4}
+          n={5}
           title="Compare with the expected sequences"
           state={result ? "active" : "todo"}
           lede={
@@ -397,7 +478,7 @@ export function App() {
                 </Button>
                 <span className="text-xs text-muted-foreground">
                   Strand: {forceOrientation ? `${forceOrientation} (you chose)` : `${result.best?.orientation ?? "—"} (app chose)`}. To
-                  change the trim, use step 3.
+                  change the trim, use step 4.
                 </span>
               </div>
               <AlignmentView result={result} chrom={locus?.chrom ?? ""} showSecondary={showSecondary} maxSecondaryRatio={settings.maxSecondaryRatio} />
@@ -419,7 +500,7 @@ export function App() {
           {ready && <AdvancedSettings settings={settings} onChange={changeSettings} error={null} />}
         </StepCard>
 
-        <StepCard n={5} title="Your interpretation" state={interp.phase === "evidence" ? (ready ? "active" : "todo") : "done"} lede="Decide what happened at this site before you see the app's answer.">
+        <StepCard n={6} title="Your interpretation" state={interp.phase === "evidence" ? (ready ? "active" : "todo") : "done"} lede="Decide what happened at this site before you see the app's answer.">
           <InterpretationPanel
             key={`${file?.info.sha256 ?? ""}|${entry?.entryId ?? ""}|${interp.phase === "evidence" ? interp.log.length : "locked"}`}
             state={interp}
@@ -441,7 +522,7 @@ export function App() {
           )}
         </StepCard>
 
-        <StepCard n={6} headingRef={step6Heading} title="Compare with the automatic analysis" state={revealed ? "active" : "todo"} lede="The app's own call, the evidence it used, and where you agree or differ.">
+        <StepCard n={7} headingRef={step7Heading} title="Compare with the automatic analysis" state={revealed ? "active" : "todo"} lede="The app's own call, the evidence it used, and where you agree or differ.">
           {revealed ? (
             <RevealPanel
               key={`${file?.info.sha256 ?? ""}|${entry?.entryId ?? ""}`}
@@ -455,7 +536,7 @@ export function App() {
               onComplete={() => act({ type: "complete" })}
             />
           ) : (
-            <p className="text-sm text-muted-foreground">Locked until you submit your interpretation in step 5.</p>
+            <p className="text-sm text-muted-foreground">Locked until you submit your interpretation in step 6.</p>
           )}
         </StepCard>
       </main>

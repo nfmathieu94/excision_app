@@ -1,0 +1,224 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import { siteLocation } from "../../src/core/location";
+import { describeLocationAnswer, explainLocation, LOCATION_KINDS, toAppLocation, type LocationKind } from "../../src/core/locationAnswer";
+import { RegionSchema, type Region } from "../../src/core/schema";
+
+// Two sites from the demos: a + strand gene (demo-3) and a − strand gene (demo-1).
+const PLUS = { pop: "Pop3", line: "B_207", site: /Chr7:2675928/, file: "Chr7_2675928-2675930.json" };
+const MINUS = { pop: "Pop3", line: "B_138", site: /Chr5:15213006/, file: "Chr5_15213006-15213008.json" };
+
+const regionOf = (file: string): Region => RegionSchema.parse(JSON.parse(readFileSync(`public/data/regions/${file}`, "utf8")));
+function expectedFor(file: string) {
+  const region = regionOf(file);
+  const app = toAppLocation(siteLocation(region, region.site));
+  return { region, app, explanation: explainLocation(app, region), described: describeLocationAnswer(app) };
+}
+
+const JUSTIFICATION = "The amber line sits on the thick box of the first gene.";
+const RECONCILIATION = "I misread which end of the gene is its start; the arrow points the other way.";
+const kindLabel = (k: LocationKind) => LOCATION_KINDS.find((x) => x.kind === k)!.label;
+
+async function pick(page: Page, label: string, option: string | RegExp) {
+  await page.getByRole("combobox", { name: label, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: typeof option === "string" }).click();
+}
+async function pickSite(page: Page, s: typeof PLUS) {
+  await pick(page, "Population", s.pop);
+  await pick(page, "RIL (line)", s.line);
+  await pick(page, "mPing site", s.site);
+}
+const step2 = (page: Page) => page.locator("section[aria-labelledby=step-2-title]");
+
+/** None of the app's location (category phrase, gene explanation) is anywhere in the page, attributes included. */
+async function expectNoAppLocation(page: Page, exp: ReturnType<typeof expectedFor>) {
+  await expect(page.getByTestId("app-location")).toHaveCount(0);
+  await expect(page.getByTestId("location-explanation")).toHaveCount(0);
+  const html = await page.content();
+  for (const t of [exp.explanation, exp.described, "The gene models say", "so it is", "so the site is", "data-category"]) {
+    expect(html, t).not.toContain(t);
+  }
+  if (/kb_/.test(exp.app.category)) expect(html).not.toContain(exp.app.category);
+}
+
+async function answer(page: Page, scope: string, kind: LocationKind, gene: string, band?: number) {
+  await page.getByRole("radiogroup", { name: scope }).getByLabel(kindLabel(kind)).check();
+  if (band) {
+    const dir = kind === "upstream" ? "upstream" : "downstream";
+    await page.getByRole("radiogroup", { name: `Distance ${dir} of the gene` }).getByLabel(band === 1 ? "within 1 kb" : `${band - 1}–${band} kb`, { exact: true }).check();
+  }
+  await pick(page, scope === "Where is the site?" ? "Nearest gene" : "Final nearest gene", gene);
+}
+
+test("+ strand site: browser renders; wrong answer → reveal → reconcile → done", async ({ page }) => {
+  const exp = expectedFor(PLUS.file);
+  expect(exp.app.category).toBe("3kb_upstream");
+  await page.goto("/");
+  await pickSite(page, PLUS);
+
+  const browser = page.getByTestId("genome-browser");
+  await expect(browser).toBeVisible();
+  await expect(browser.locator("g.gb-track")).toHaveCount(exp.region.genes.length);
+  for (const g of exp.region.genes) await expect(browser.locator(`g.gb-track[data-gene="${g.id}"]`)).toBeAttached();
+  await expect(page.getByTestId("site-marker")).toBeVisible();
+  await expect(browser).toContainText("mPing site · Chr7:2,675,928");
+  await expectNoAppLocation(page, exp);
+
+  // A wrong answer: inside a CDS of the first gene that is not the app's gene.
+  const wrongGene = exp.region.genes.find((g) => g.id !== exp.app.geneId)?.id ?? "No gene (more than 5 kb from every gene)";
+  await answer(page, "Where is the site?", "CDS", wrongGene);
+  await page.getByLabel("How did you decide?").fill(JUSTIFICATION);
+  await expectNoAppLocation(page, exp);
+  await page.getByRole("button", { name: "Submit my location answer" }).click();
+
+  const app = page.getByTestId("app-location");
+  await expect(app).toHaveAttribute("data-category", exp.app.category);
+  await expect(app).toHaveAttribute("data-gene", exp.app.geneId!);
+  await expect(page.getByTestId("location-explanation")).toHaveText(exp.explanation);
+  await expect(page.getByTestId("location-explanation")).toContainText("points right (+ strand)");
+  await expect(page.getByText("Different answers")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What the gene models say" })).toBeFocused();
+  await expect(page.getByTestId("location-status")).toContainText("The app's location is shown");
+
+  await page.getByLabel("Why do the answers differ?").fill(RECONCILIATION);
+  await answer(page, "Your final answer", "upstream", exp.app.geneId!, 3);
+  await page.getByRole("button", { name: "Save my location reconciliation" }).click();
+  const finish = page.getByRole("button", { name: "Finish the location step" });
+  await expect(finish).toBeFocused();
+  await finish.click();
+  const done = page.getByTestId("location-complete");
+  await expect(done).toBeFocused();
+  await expect(done).toContainText(exp.described);
+  await expect(step2(page)).toHaveAttribute("data-state", "done");
+});
+
+test("− strand site: a matching answer needs no reconciliation", async ({ page }) => {
+  const exp = expectedFor(MINUS.file);
+  expect(exp.app.category).toBe("1kb_upstream");
+  expect(exp.region.genes.find((g) => g.id === exp.app.geneId)!.strand).toBe("-");
+  await page.goto("/");
+  await pickSite(page, MINUS);
+  await expect(page.getByTestId("genome-browser")).toBeVisible();
+  await expect(page.locator(`g.gb-track[data-gene="${exp.app.geneId}"]`)).toHaveAttribute("data-strand", "-");
+  await expectNoAppLocation(page, exp);
+
+  await answer(page, "Where is the site?", "upstream", exp.app.geneId!, 1);
+  await page.getByLabel("How did you decide?").fill("The site is right of the gene, which points left, under 1 kb.");
+  await page.getByRole("button", { name: "Submit my location answer" }).click();
+  await expect(page.getByTestId("app-location")).toHaveAttribute("data-category", "1kb_upstream");
+  await expect(page.getByTestId("location-explanation")).toHaveText(exp.explanation);
+  await expect(page.getByTestId("location-explanation")).toContainText("points left (− strand)");
+  await expect(page.getByText("Same answer")).toBeVisible();
+  await expect(page.getByLabel("Why do the answers differ?")).toHaveCount(0);
+  await page.getByRole("button", { name: "Finish the location step" }).click();
+  await expect(page.getByTestId("location-complete")).toBeVisible();
+
+  // Changing the site resets the step (and coming back does not restore it).
+  await pickSite(page, PLUS);
+  await expect(page.getByRole("button", { name: "Submit my location answer" })).toBeVisible();
+  await expect(page.getByTestId("app-location")).toHaveCount(0);
+  await pickSite(page, MINUS);
+  await expect(page.getByRole("button", { name: "Submit my location answer" })).toBeVisible();
+  await expect(page.getByTestId("location-complete")).toHaveCount(0);
+});
+
+test("zoom, pan, drag, keyboard and zoom to site", async ({ page }) => {
+  await page.goto("/");
+  await pickSite(page, PLUS);
+  const range = page.getByTestId("genome-view-range");
+  await expect(range).toContainText("20 kb"); // whole region
+  const before = await range.textContent();
+
+  await page.getByRole("button", { name: "Genome zoom in" }).click();
+  await expect(range).toContainText("10 kb");
+  const zoomed = await range.textContent();
+  expect(zoomed).not.toBe(before);
+
+  await page.getByRole("button", { name: "Genome pan right" }).click();
+  await expect(range).not.toHaveText(zoomed ?? "");
+
+  // Keyboard pan on the focused view.
+  const frame = page.getByRole("group", { name: /Genome view of Chr7/ });
+  const k0 = await range.textContent();
+  await frame.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(range).not.toHaveText(k0 ?? "");
+  await page.keyboard.press("+");
+  await expect(range).toContainText("5.0 kb");
+
+  // Drag pan.
+  const d0 = await range.textContent();
+  const box = (await frame.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 150, box.y + 8, { steps: 5 });
+  await page.mouse.up();
+  await expect(range).not.toHaveText(d0 ?? "");
+
+  // Pan the site out of view, then bring it back.
+  await page.getByRole("button", { name: "Zoom to site" }).click();
+  for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Genome pan right" }).click();
+  await expect(page.getByTestId("site-marker")).toHaveCount(0);
+  await expect(page.getByText("mPing site is off view")).toBeVisible();
+  await page.getByRole("button", { name: "Zoom to site" }).click();
+  await expect(range).toContainText("2.0 kb");
+  const marker = page.getByTestId("site-marker");
+  await expect(marker).toBeVisible();
+  const x = Number(await marker.getAttribute("data-x"));
+  const w = Number(await page.getByTestId("genome-svg").getAttribute("width"));
+  expect(x).toBeGreaterThan(0.4 * w);
+  expect(x).toBeLessThan(0.6 * w);
+
+  // Hover/focus tooltip on a gene part.
+  await page.getByRole("button", { name: "Whole region" }).click();
+  await page.locator(".gb-block").first().focus();
+  await expect(page.getByTestId("genome-tooltip")).toContainText(/bp\)/);
+});
+
+test("feature table toggle lists every gene part", async ({ page }) => {
+  const { region } = expectedFor(PLUS.file);
+  await page.goto("/");
+  await pickSite(page, PLUS);
+  const toggle = page.getByRole("button", { name: "Show feature table" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  const table = page.getByTestId("feature-table");
+  await expect(table).toBeVisible();
+  const n = region.genes
+    .flatMap((g) => g.transcripts)
+    .reduce((s, t) => s + (t.cds.length + t.fivePrimeUtr.length + t.threePrimeUtr.length > 0 ? t.cds.length + t.fivePrimeUtr.length + t.threePrimeUtr.length : t.exons.length) + t.introns.length, 0);
+  await expect(table.locator("tbody tr")).toHaveCount(n);
+  await expect(table).toContainText(region.genes[0]!.id);
+  await page.getByRole("button", { name: "Hide feature table" }).click();
+  await expect(table).toHaveCount(0);
+});
+
+test("a missing region file shows a friendly message", async ({ page }) => {
+  await page.route("**/data/regions/**", (r) => r.fulfill({ status: 404, body: "not found" }));
+  await page.goto("/");
+  await pickSite(page, PLUS);
+  await expect(page.getByTestId("region-error")).toContainText("could not be loaded");
+  await expect(page.getByRole("button", { name: "Submit my location answer" })).toHaveCount(0);
+});
+
+test.describe("phone width", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the genome view fits; no horizontal page scroll before and after the reveal", async ({ page }) => {
+    const noPageScroll = () => page.evaluate(() => document.scrollingElement!.scrollWidth <= window.innerWidth);
+    await page.goto("/");
+    await pickSite(page, MINUS);
+    await expect(page.getByTestId("genome-browser")).toBeVisible();
+    expect(await noPageScroll()).toBe(true);
+    const svgW = Number(await page.getByTestId("genome-svg").getAttribute("width"));
+    expect(svgW).toBeLessThanOrEqual(390);
+    await page.getByRole("button", { name: "Zoom to site" }).click();
+    await page.getByRole("button", { name: "Show feature table" }).click();
+    expect(await noPageScroll()).toBe(true);
+    await answer(page, "Where is the site?", "intron", expectedFor(MINUS.file).app.geneId!);
+    await page.getByLabel("How did you decide?").fill(JUSTIFICATION);
+    await page.getByRole("button", { name: "Submit my location answer" }).click();
+    await expect(page.getByTestId("app-location")).toBeVisible();
+    expect(await noPageScroll()).toBe(true);
+  });
+});
