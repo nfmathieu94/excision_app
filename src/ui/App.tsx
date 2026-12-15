@@ -29,6 +29,7 @@ import {
   STORAGE_KEY,
   storageWarning,
   withFrozenEvidence,
+  snapshotBasis,
   type ReadEvidence,
   setSiteLocation,
   siteFootprintComplete,
@@ -126,8 +127,11 @@ export function App() {
   const lastSaveProblem = useRef<"failed" | "blocked" | null>(null);
   /** Evidence frozen at each read's reveal (key entryId|sha256); the report shows it, not later changes. */
   const [frozen, setFrozen] = useState<ReadonlyMap<string, ReadEvidence>>(() => frozenEvidence(initial.work));
-  const freezeEvidence = (key: string | null, ev: ReadEvidence) => {
+  /** The junction highlight at each read's reveal (memory only: needs the analysis), so the report picture matches the frozen trim. */
+  const frozenHighlights = useRef(new Map<string, BaseRange | undefined>());
+  const freezeEvidence = (key: string | null, ev: ReadEvidence, result: CallResult) => {
     if (key === null) return;
+    if (!frozenHighlights.current.has(key)) frozenHighlights.current.set(key, junctionHighlight(result));
     setFrozen((m) => (m.has(key) ? m : new Map(m).set(key, ev)));
   };
 
@@ -291,14 +295,15 @@ export function App() {
   const currentReadRef = useRef<{ entryId: string; read: ReadWork } | null>(null);
   /** What is needed to draw the open read's chromatogram snapshot for the report (kept in memory only). */
   const snapshotSource = useRef<{ sha256: string; trace: Trace; trim: BaseRange; highlight: BaseRange | undefined } | null>(null);
-  const [snapshots, setSnapshots] = useState<ReadonlyMap<string, string>>(() => new Map());
+  /** sha256 → the picture and the trim it was drawn with ("first-last", 1-based, as printed in the report). */
+  const [snapshots, setSnapshots] = useState<ReadonlyMap<string, { url: string; trim: string }>>(() => new Map());
   const captureSnapshot = () => {
     const src = snapshotSource.current;
     if (!src) return;
     const url = chromatogramSnapshot(src.trace, src.trim, src.highlight);
     setSnapshots((m) => {
       const n = new Map(m);
-      if (url) n.set(src.sha256, url);
+      if (url) n.set(src.sha256, { url, trim: `${src.trim.start + 1}-${src.trim.end}` });
       else n.delete(src.sha256);
       return n;
     });
@@ -358,7 +363,7 @@ export function App() {
           // A submitted call waiting for its analysis is revealed as soon as the analysis arrives.
           const s = interpRef.current;
           if (s.phase === "submitted") {
-            freezeEvidence(interpKey.current, evidenceFrom(request, result));
+            freezeEvidence(interpKey.current, evidenceFrom(request, result), result);
             setInterp(interpretationReducer(s, { type: "reveal", automatic: result }));
           }
         },
@@ -397,7 +402,11 @@ export function App() {
   }, [file, entry, result, forceOrientation, trim, settings, toolLog, excerpt, interp, frozen]);
   useEffect(() => {
     currentReadRef.current = currentRead;
-    snapshotSource.current = file ? { sha256: file.info.sha256, trace: file.trace, trim, highlight } : null;
+    // Revealed reads are drawn on the trim/highlight frozen at the reveal (the report prints that trim); others on the live ones.
+    const key = entry && file ? interpretationKey(entry.entryId, file.info.sha256) : null;
+    const ev = key ? frozen.get(key) : undefined;
+    const basis = snapshotBasis(interp.phase, { trim, orientation: null, highlight }, ev && key ? { ...ev, highlight: frozenHighlights.current.get(key) } : undefined);
+    snapshotSource.current = file ? { sha256: file.info.sha256, trace: file.trace, trim: basis.trim, highlight: basis.highlight } : null;
   });
 
   // Everything worth keeping, saved to this browser on every change.
@@ -492,9 +501,10 @@ export function App() {
       data: manifest ? { assembly: "MSU7", dataVersion: manifest.dataVersion, manifestHashes: manifest.inputs } : { assembly: "MSU7", dataVersion: "unknown", manifestHashes: {} },
       student: effectiveWork.student,
       site: siteInfo(e, entry?.entryId === e.entryId ? locus : null),
-      chromatograms: Object.fromEntries(snapshots),
+      chromatograms: Object.fromEntries([...snapshots].map(([k, v]) => [k, v.url])),
     });
   }, [view, data, effectiveWork, manifest, entry, locus, snapshots]);
+  const snapshotTrims = useMemo(() => Object.fromEntries([...snapshots].map(([k, v]) => [k, v.trim])), [snapshots]);
 
   // Open a saved report file (read-only).
   const [savedError, setSavedError] = useState<string | null>(null);
@@ -704,6 +714,7 @@ export function App() {
               mode="live"
               onBack={backToWorkflow}
               onStudentChange={(student) => setWork((w) => ({ ...w, student }))}
+              snapshotTrims={snapshotTrims}
               missingChromatograms={liveReport.reads.filter((r) => !r.chromatogramPng).length}
             />
           ) : (
@@ -892,7 +903,7 @@ export function App() {
             onSubmit={(call: CallType, justification: string) => {
               const submit: InterpretationAction = { type: "submit", call, justification };
               if (fresh && analysis.result) {
-                if (act(submit, { type: "reveal", automatic: analysis.result })) freezeEvidence(interpKey.current, evidenceFrom(analysis.request, analysis.result));
+                if (act(submit, { type: "reveal", automatic: analysis.result })) freezeEvidence(interpKey.current, evidenceFrom(analysis.request, analysis.result), analysis.result);
               } else act(submit);
             }}
             onRetry={() => setAttempt((n) => n + 1)}

@@ -20,6 +20,8 @@ interface ReportViewProps {
   onStudentChange?: (student: ReportV1["student"]) => void;
   /** Live only: reads whose chromatogram is not open (no snapshot), to explain how to add it. */
   missingChromatograms?: number;
+  /** Live only: sha256 → the trim ("first-last", 1-based) each chromatogram picture was drawn with. */
+  snapshotTrims?: Readonly<Record<string, string>>;
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -177,7 +179,7 @@ function LocationBlock({ l }: { l: ReportLocation }) {
   );
 }
 
-function ReadBlock({ r, i, n, mode }: { r: ReportRead; i: number; n: number; mode: ReportViewProps["mode"] }) {
+function ReadBlock({ r, i, n, mode, snapshotTrim }: { r: ReportRead; i: number; n: number; mode: ReportViewProps["mode"]; snapshotTrim?: string }) {
   return (
     <article className="rpt-read" data-testid="report-read" aria-label={`Read ${i + 1}: ${r.fileName}`}>
       <h3 className="rpt-h3">
@@ -215,7 +217,7 @@ function ReadBlock({ r, i, n, mode }: { r: ReportRead; i: number; n: number; mod
       <figure className="rpt-figure">
         <figcaption className="eyebrow">Chromatogram at the junction</figcaption>
         {r.chromatogramPng ? (
-          <img src={r.chromatogramPng} alt={`Chromatogram of ${r.sampleName || r.fileName} around the mPing site (highlighted in yellow)`} className="rpt-chrom" data-testid="report-chromatogram" />
+          <img src={r.chromatogramPng} alt={`Chromatogram of ${r.sampleName || r.fileName} around the mPing site (highlighted in yellow)`} className="rpt-chrom" data-testid="report-chromatogram" data-trim={snapshotTrim} />
         ) : (
           <p className="text-sm text-muted-foreground italic">
             {mode === "live"
@@ -237,7 +239,7 @@ function ReadBlock({ r, i, n, mode }: { r: ReportRead; i: number; n: number; mod
   );
 }
 
-export function ReportView({ report, mode, onBack, onStudentChange, missingChromatograms = 0 }: ReportViewProps) {
+export function ReportView({ report, mode, onBack, onStudentChange, missingChromatograms = 0, snapshotTrims }: ReportViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -336,7 +338,7 @@ export function ReportView({ report, mode, onBack, onStudentChange, missingChrom
               <span className="rpt-flag">Incomplete</span> No read was interpreted for this site.
             </p>
           ) : (
-            interpreted.map((r, i) => <ReadBlock key={r.sha256} r={r} i={i} n={interpreted.length} mode={mode} />)
+            interpreted.map((r, i) => <ReadBlock key={r.sha256} r={r} i={i} n={interpreted.length} mode={mode} snapshotTrim={snapshotTrims?.[r.sha256]} />)
           )}
           {interpreted.length > 0 && !anyComplete && (
             <p className="rpt-incomplete"><span className="rpt-flag">Incomplete</span> No footprint interpretation for this site was finished.</p>

@@ -230,6 +230,12 @@ async function downloadReport(page: Page, name: string) {
   if (!r.ok) throw new Error(r.error);
   return r.report;
 }
+/** The report chromatogram was drawn with this trim (first-last, 1-based) and the report prints the same trim. */
+async function expectSnapshotTrim(page: Page, trim: string) {
+  await expect(page.getByTestId("report-chromatogram")).toHaveAttribute("data-trim", trim);
+  const [first, last] = trim.split("-");
+  await expect(page.getByTestId("report-read")).toContainText(`bases ${Number(first).toLocaleString("en-US")}–${Number(last).toLocaleString("en-US")} kept`);
+}
 const withoutTime = <T extends { generatedAt: string }>(r: T) => ({ ...r, generatedAt: "" });
 
 test("evidence is frozen at the reveal and restored when a saved read is reopened", async ({ page }) => {
@@ -248,6 +254,8 @@ test("evidence is frozen at the reveal and restored when a saved read is reopene
   await page.getByTestId("report-button-step6").click();
   const a = await downloadReport(page, "a.json");
   expect(a.reads[0]!.troubleshooting).toHaveLength(1);
+  const frozenTrim = `${a.reads[0]!.trim.firstBase}-${a.reads[0]!.trim.lastBase}`;
+  await expectSnapshotTrim(page, frozenTrim);
 
   // A change after the reveal shows in the app but not in the report.
   await page.getByRole("button", { name: "Back to the workflow" }).click();
@@ -256,6 +264,8 @@ test("evidence is frozen at the reveal and restored when a saved read is reopene
   await page.getByTestId("report-button-step6").click();
   const b = await downloadReport(page, "b.json");
   expect(b.reads[0]!.trim).toEqual(a.reads[0]!.trim);
+  // The picture's shaded region uses the frozen trim too (not the one nudged after the reveal).
+  await expectSnapshotTrim(page, frozenTrim);
   expect(b.reads[0]!.alignmentExcerpt).toBe(a.reads[0]!.alignmentExcerpt);
 
   // Reload and reopen the same read: its evidence comes back, and the report is identical.

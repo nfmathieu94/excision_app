@@ -21,6 +21,7 @@ import {
   serialiseWork,
   setSiteLocation,
   siteFootprintComplete,
+  snapshotBasis,
   STORAGE_KEY,
   upsertRead,
   WORK_VERSION,
@@ -201,6 +202,28 @@ describe("frozen evidence (the report keeps what the call was made on)", () => {
     expect(withFrozenEvidence(before, { trim: { start: 0, end: 1 }, settings: DEFAULT_SETTINGS, alignmentExcerpt: null, orientation: null, orientationChosenBy: "app" })).toEqual(before);
     expect(withFrozenEvidence(before, undefined)).toEqual(before);
     expect(frozenEvidence(upsertRead(emptyWork(), ENTRY, before)).size).toBe(0);
+  });
+});
+
+describe("snapshotBasis (the report's chromatogram is drawn on the evidence the call was made on)", () => {
+  const live = { trim: { start: 40, end: 500 }, orientation: "forward" as const, highlight: { start: 90, end: 99 } };
+  const frozen = { trim: { start: 15, end: 670 }, orientation: "reverse" as const, highlight: { start: 100, end: 110 } };
+
+  it("revealed or complete reads use the frozen trim, orientation and highlight, not the live ones", () => {
+    for (const phase of ["revealed", "complete"] as const) expect(snapshotBasis(phase, live, frozen)).toEqual({ ...frozen, frozen: true });
+  });
+
+  it("reads not yet revealed use the live trim, orientation and highlight", () => {
+    for (const phase of ["evidence", "submitted"] as const) expect(snapshotBasis(phase, live, frozen)).toEqual({ ...live, frozen: false });
+  });
+
+  it("a revealed read with no frozen evidence in memory falls back to live; a missing frozen highlight keeps the live one", () => {
+    expect(snapshotBasis("revealed", live, undefined)).toEqual({ ...live, frozen: false });
+    expect(snapshotBasis("revealed", live, { trim: frozen.trim, orientation: frozen.orientation })).toEqual({ ...frozen, highlight: live.highlight, frozen: true });
+  });
+
+  it("does not alias the caller's trim objects", () => {
+    expect(snapshotBasis("revealed", live, frozen).trim).not.toBe(frozen.trim);
   });
 });
 
