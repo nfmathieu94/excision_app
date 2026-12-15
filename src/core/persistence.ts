@@ -227,6 +227,25 @@ export function evidenceOf(r: ReadEvidence): ReadEvidence {
   return { trim: { ...r.trim }, settings: r.settings, alignmentExcerpt: r.alignmentExcerpt, orientation: r.orientation, orientationChosenBy: r.orientationChosenBy };
 }
 
+/** What the report's chromatogram picture is drawn on: trim (shaded region), orientation, and the highlighted junction. */
+export interface SnapshotBasis {
+  trim: { start: number; end: number };
+  orientation: Orientation | null;
+  highlight?: { start: number; end: number };
+}
+
+/**
+ * The basis for a read's report snapshot: the evidence frozen at the reveal once the call is revealed (so the picture
+ * matches the trim printed in the report), the live state before that. A frozen entry without a highlight keeps the
+ * live highlight (e.g. after a reload, when the reveal-time analysis is gone).
+ */
+export function snapshotBasis(phase: string, live: SnapshotBasis, frozen: SnapshotBasis | undefined): SnapshotBasis & { frozen: boolean } {
+  const useFrozen = frozen !== undefined && isRevealed(phase);
+  const src = useFrozen ? frozen : live;
+  const highlight = useFrozen ? (frozen.highlight ?? live.highlight) : live.highlight;
+  return { trim: { ...src.trim }, orientation: src.orientation, ...(highlight ? { highlight: { ...highlight } } : {}), frozen: useFrozen };
+}
+
 /** The read with its evidence replaced by the frozen evidence once its interpretation has been revealed. */
 export function withFrozenEvidence(read: ReadWork, frozen: ReadEvidence | undefined): ReadWork {
   return frozen && isRevealed(read.interpretation.phase) ? { ...read, ...evidenceOf(frozen) } : read;
