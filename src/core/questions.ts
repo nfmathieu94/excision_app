@@ -10,7 +10,7 @@
 // with `afterFootprintReveal` / `afterLocationReveal` and no outcome filter appear at the reveal.
 // Questions never gate the workflow; a required question counts as answered at MIN_TEXT_CHARS letters (no spaces).
 import { z } from "zod";
-import raw from "../content/questions.json";
+import raw from "../content/questions.json" with { type: "json" };
 import type { CallType } from "./classify";
 import { MIN_TEXT_CHARS, needsReconciliation, type InterpretationState } from "./interpretation";
 import { LOCATION_CATEGORIES, type LocationCategory } from "./location";

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import raw from "@/content/questions.json";
+import raw from "@/content/questions.json" with { type: "json" };
 import { CONTENT, parseQuestionContent } from "@/core/questions";
 import { parseDraftQuestions, parseDraftTools } from "../helpers/questionsDraft";
 
