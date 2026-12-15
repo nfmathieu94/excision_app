@@ -48,6 +48,8 @@ for (const demo of demos.demos) {
     await expect(body).toContainText("Key numbers");
     await expect.poll(() => inStep7(page)).toBe(true); // focus moved to the revealed analysis
     await expect(page.getByTestId("interpretation-status")).toContainText("The automatic analysis is shown below");
+    // Answers are locked once the automatic call is shown: no manual start-over in any step.
+    await expect(page.getByRole("button", { name: /start .*over/i })).toHaveCount(0);
 
     if (d.expectedCall !== STUDENT_CALL) {
       await expect(page.getByText("Different calls")).toBeVisible();

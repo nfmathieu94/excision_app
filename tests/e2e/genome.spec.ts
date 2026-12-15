@@ -79,6 +79,8 @@ test("+ strand site: browser renders; wrong answer → reveal → reconcile → 
   await expect(page.getByText("Different answers")).toBeVisible();
   await expect(page.getByRole("heading", { name: "What the gene models say" })).toBeFocused();
   await expect(page.getByTestId("location-status")).toContainText("The app's location is shown");
+  // Answers are locked once the app's answer is shown: no manual start-over.
+  await expect(step2(page).getByRole("button", { name: /start .*over/i })).toHaveCount(0);
 
   await page.getByLabel("Why do the answers differ?").fill(RECONCILIATION);
   await answer(page, "Your final answer", "upstream", exp.app.geneId!, 3);
@@ -109,6 +111,7 @@ test("− strand site: a matching answer needs no reconciliation", async ({ page
   await expect(page.getByTestId("location-explanation")).toHaveText(exp.explanation);
   await expect(page.getByTestId("location-explanation")).toContainText("points left (− strand)");
   await expect(page.getByText("Same answer")).toBeVisible();
+  await expect(step2(page).getByRole("button", { name: /start .*over/i })).toHaveCount(0);
   await expect(page.getByLabel("Why do the answers differ?")).toHaveCount(0);
   await page.getByRole("button", { name: "Finish the location step" }).click();
   await expect(page.getByTestId("location-complete")).toBeVisible();

@@ -385,7 +385,6 @@ export function App() {
             onSubmit={submitLocation}
             onReconcile={(text, final) => actLocation({ type: "reconcile", text, final })}
             onComplete={() => actLocation({ type: "complete" })}
-            onStartOver={() => actLocation({ type: "reset" })}
           />
         </StepCard>
 
@@ -515,7 +514,9 @@ export function App() {
             onRetry={() => setAttempt((n) => n + 1)}
             onStartOver={resetInterpretation}
           />
-          {interp.phase !== "evidence" && (
+          {/* Before the reveal only: once the automatic call is shown, the student's call is locked. A new site or
+              read still resets it automatically. */}
+          {interp.phase === "submitted" && (
             <Button variant="ghost" size="sm" onClick={resetInterpretation}>
               Start over
             </Button>

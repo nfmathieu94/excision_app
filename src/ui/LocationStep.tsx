@@ -123,7 +123,7 @@ function LocationFields(props: { draft: Draft; onChange: (d: Draft) => void; gen
   );
 }
 
-/** Step 2: the genome view and the student's location answer, then the app's location and reconciliation. */
+/** Step 2 (answers are locked once revealed; a new site starts afresh): the genome view and the student's location answer, then the app's location and reconciliation. */
 export function LocationStep(props: {
   region: Region | null;
   regionError: string | null;
@@ -133,7 +133,6 @@ export function LocationStep(props: {
   onSubmit: (answer: LocationAnswer, justification: string) => void;
   onReconcile: (text: string, final: LocationAnswer) => void;
   onComplete: () => void;
-  onStartOver: () => void;
 }) {
   const { region, state } = props;
   if (!props.hasSite) return <p className="text-sm text-muted-foreground">Pick a site in step 1 to see it in the genome.</p>;
@@ -159,7 +158,7 @@ export function LocationStep(props: {
       {state.phase === "evidence" ? (
         <AnswerForm key={state.log.length} region={region} error={props.error} onSubmit={props.onSubmit} />
       ) : (
-        <Recorded state={state} region={region} error={props.error} onReconcile={props.onReconcile} onComplete={props.onComplete} onStartOver={props.onStartOver} />
+        <Recorded state={state} region={region} error={props.error} onReconcile={props.onReconcile} onComplete={props.onComplete} />
       )}
     </>
   );
@@ -220,7 +219,6 @@ function Recorded(props: {
   error: string | null;
   onReconcile: (text: string, final: LocationAnswer) => void;
   onComplete: () => void;
-  onStartOver: () => void;
 }) {
   const { state, region } = props;
   const app = locationWorkflow.visibleApp(state);
@@ -338,9 +336,6 @@ function Recorded(props: {
           )}
         </div>
       )}
-      <Button variant="ghost" size="sm" onClick={props.onStartOver}>
-        Start the location step over
-      </Button>
     </div>
   );
 }

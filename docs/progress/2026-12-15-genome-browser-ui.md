@@ -32,6 +32,14 @@ PW_PORT=4194 pixi run e2e      # 22 e2e (6 new in tests/e2e/genome.spec.ts); ran
 - Footprint reducer (`interpretation.ts`) left as is (same semantics); migrating it onto `recordReveal` is optional.
 - Default view = whole region (±10 kb) so the nearest gene is always visible; "Zoom to site" = 2 kb.
 
+## Controller decisions (2026-12-14 17:30)
+- Answers lock after the reveal: no manual "Start over" in the location step or the footprint step once the
+  app's answer is shown (still available while a footprint call waits for its analysis). New site / new read
+  still reset automatically.
+- Site inside more than one gene with the winning feature type: any of those genes counts as matching
+  (`AppLocation.geneIds`); the reveal explanation names the other gene(s).
+- Kept: whole-region default view; identical 5′/3′ UTR glyphs.
+
 ## Next
 - Report export: include `LocationState` alongside the footprint interpretation.
 - Optional: migrate `interpretation.ts` onto `recordReveal`.

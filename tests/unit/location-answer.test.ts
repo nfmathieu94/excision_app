@@ -17,7 +17,13 @@ import { siteLocation } from "@/core/location";
 import type { Region, RegionGene, Transcript } from "@/core/schema";
 
 const TEXT = "The marker sits left of the gene arrow start.";
-const app = (category: AppLocation["category"], geneId: string | null): AppLocation => ({ category, geneId, transcriptId: null, distanceBp: null });
+const app = (category: AppLocation["category"], geneId: string | null, geneIds: string[] = geneId ? [geneId] : []): AppLocation => ({
+  category,
+  geneId,
+  geneIds,
+  transcriptId: null,
+  distanceBp: null,
+});
 
 describe("generic record-then-reveal reducer", () => {
   const num = recordReveal<number, number>({ agrees: (s, a) => s === a });
@@ -94,7 +100,41 @@ describe("location answers", () => {
 
   it("toAppLocation is JSON-friendly (no undefined fields)", () => {
     const a = toAppLocation({ category: "intergenic", overlapping: [] });
-    expect(a).toEqual({ category: "intergenic", geneId: null, transcriptId: null, distanceBp: null });
+    expect(a).toEqual({ category: "intergenic", geneId: null, geneIds: [], transcriptId: null, distanceBp: null });
+  });
+
+  it("a site inside two genes: either gene counts as matching", () => {
+    const a = app("intron", "LOC_A", ["LOC_A", "LOC_B"]);
+    expect(locationDifferences({ category: "intron", geneId: "LOC_B" }, a)).toEqual({ category: false, gene: false });
+    expect(locationDifferences({ category: "intron", geneId: "LOC_C" }, a)).toEqual({ category: false, gene: true });
+    const s = W.reducer(submit({ category: "intron", geneId: "LOC_B" }), { type: "reveal", app: a });
+    expect(W.needsReconciliation(s)).toBe(false);
+  });
+
+  it("toAppLocation lists every gene with the winning feature type", () => {
+    const a = toAppLocation({
+      category: "intron",
+      geneId: "LOC_A",
+      transcriptId: "LOC_A.1",
+      overlapping: [
+        { geneId: "LOC_A", transcriptId: "LOC_A.1", type: "intron" },
+        { geneId: "LOC_A", transcriptId: "LOC_A.2", type: "intron" },
+        { geneId: "LOC_B", transcriptId: "LOC_B.1", type: "intron" },
+        { geneId: "LOC_C", transcriptId: "LOC_C.1", type: "intron" },
+      ],
+    });
+    expect(a.geneIds).toEqual(["LOC_A", "LOC_B", "LOC_C"]);
+    const cds = toAppLocation({
+      category: "CDS",
+      geneId: "LOC_A",
+      transcriptId: "LOC_A.1",
+      overlapping: [
+        { geneId: "LOC_A", transcriptId: "LOC_A.1", type: "CDS" },
+        { geneId: "LOC_B", transcriptId: "LOC_B.1", type: "intron" },
+      ],
+    });
+    expect(cds.geneIds).toEqual(["LOC_A"]); // LOC_B only has the site in an intron: not an equal answer
+    expect(toAppLocation({ category: "1kb_upstream", geneId: "LOC_A", distanceBp: 5, overlapping: [] }).geneIds).toEqual(["LOC_A"]);
   });
 });
 
@@ -133,6 +173,23 @@ const explain = (start: number, end = start) => {
 };
 
 describe("explainLocation", () => {
+  it("mentions the other gene(s) when the site lies in more than one", () => {
+    // LOC_Q: a second + strand gene whose intron also covers 12,000.
+    const Q: RegionGene = {
+      id: "LOC_Q",
+      strand: "-",
+      start: 11000,
+      end: 13000,
+      transcripts: [tx("LOC_Q.1", { exons: [[11000, 11100], [12900, 13000]], cds: [[11000, 11100], [12900, 13000]], introns: [[11101, 12899]] })],
+    };
+    const r = { ...R(12000), genes: [P, Q, M, N] };
+    const a = toAppLocation(siteLocation(r, r.site));
+    expect(a.geneIds).toEqual(["LOC_P", "LOC_Q"]);
+    expect(explainLocation(a, r)).toBe(
+      "The site at Chr2:12,000 lies in an intron of LOC_P (transcript LOC_P.1): inside the gene, in a part that is spliced out of the mRNA. So it is inside an intron. It also lies in an intron of LOC_Q, so either gene counts as the nearest gene.",
+    );
+  });
+
   it.each([
     [10200, "The site at Chr2:10,200 lies in a protein-coding part (CDS) of LOC_P (transcript LOC_P.1), so it is inside a CDS."],
     [10050, "The site at Chr2:10,050 lies in the 5′ UTR of LOC_P (transcript LOC_P.1): the untranslated start of the mRNA, before the protein-coding part. So it is inside a 5′ UTR."],

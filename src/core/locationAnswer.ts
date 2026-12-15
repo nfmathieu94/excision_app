@@ -3,7 +3,8 @@
 //
 // Answers use the pipeline's category vocabulary (location.ts), so the student's answer and the app's answer are
 // compared one to one: they agree when both the category (including the 1-kb distance band) and the nearest gene
-// match. "Between genes" has no gene (null).
+// match. "Between genes" has no gene (null). If the site lies in the winning feature type of more than one gene
+// (e.g. an intron of two overlapping genes), any of those genes counts as the matching gene.
 import { formatBp } from "./genomeLayout";
 import type { LocationCategory, SiteLocation } from "./location";
 import { recordReveal } from "./recordReveal";
@@ -19,16 +20,22 @@ export interface LocationAnswer {
 export interface AppLocation {
   category: LocationCategory;
   geneId: string | null;
+  /** Every gene that equally answers "which gene": genic = all genes with the winning feature type at the site
+   *  (sorted, geneId first); flanking = [geneId]; intergenic = []. */
+  geneIds: string[];
   transcriptId: string | null;
   distanceBp: number | null;
 }
 
 export function toAppLocation(loc: SiteLocation): AppLocation {
-  return { category: loc.category, geneId: loc.geneId ?? null, transcriptId: loc.transcriptId ?? null, distanceBp: loc.distanceBp ?? null };
+  const tied = loc.overlapping.filter((o) => o.type === loc.category).map((o) => o.geneId);
+  const geneIds = loc.geneId ? [...new Set([loc.geneId, ...[...tied].sort()])] : [];
+  return { category: loc.category, geneId: loc.geneId ?? null, geneIds, transcriptId: loc.transcriptId ?? null, distanceBp: loc.distanceBp ?? null };
 }
 
-export function locationDifferences(student: LocationAnswer, app: Pick<AppLocation, "category" | "geneId">): { category: boolean; gene: boolean } {
-  return { category: student.category !== app.category, gene: student.geneId !== app.geneId };
+export function locationDifferences(student: LocationAnswer, app: Pick<AppLocation, "category" | "geneId" | "geneIds">): { category: boolean; gene: boolean } {
+  const geneMatches = student.geneId === app.geneId || (student.geneId !== null && app.geneIds.includes(student.geneId));
+  return { category: student.category !== app.category, gene: !geneMatches };
 }
 
 export const locationWorkflow = recordReveal<LocationAnswer, AppLocation>({
@@ -116,7 +123,11 @@ export function explainLocation(app: AppLocation, region: Pick<Region, "chrom" |
 
   const genic = GENIC[app.category];
   if (genic) {
-    return `${here} lies in ${genic.what} of ${app.geneId}${app.transcriptId ? ` (transcript ${app.transcriptId})` : ""}${genic.tail}`;
+    const others = app.geneIds.filter((g) => g !== app.geneId);
+    const also = others.length
+      ? ` It also lies in ${genic.what} of ${others.join(" and ")}, so ${others.length > 1 ? "any of these genes" : "either gene"} counts as the nearest gene.`
+      : "";
+    return `${here} lies in ${genic.what} of ${app.geneId}${app.transcriptId ? ` (transcript ${app.transcriptId})` : ""}${genic.tail}${also}`;
   }
 
   const { kind, band } = splitCategory(app.category);
