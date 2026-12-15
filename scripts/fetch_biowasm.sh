@@ -11,6 +11,8 @@
 #                                  bash scripts/fetch_biowasm.sh --verify   # verify only, no network
 # Idempotent: existing files are kept and checked against public/wasm/biowasm/SHA256SUMS. When SHA256SUMS is
 # missing it is written from the downloads (first run); afterwards any mismatch is an error.
+# Trust on first use: the first-run hashes are not checked against anything upstream (Biowasm publishes none);
+# they are reviewed in the commit diff that adds SHA256SUMS, and every later run must reproduce them exactly.
 set -euo pipefail
 
 CDN="https://biowasm.com/cdn/v3"

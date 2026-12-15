@@ -31,6 +31,8 @@ type RunState =
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "5.2.linux32" → "5.2". */
+const shortVersion = (v: string) => /^\d+(\.\d+)*/.exec(v)?.[0] ?? v;
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function cellText(c: MsaCell): string {
@@ -242,7 +244,14 @@ export function MsaView({ entryId, chrom, input, notOpen, onResult }: MsaViewPro
             TTTT), a gap can sit in several places that are all equally good. The pairwise view always places such a gap at its
             leftmost possible position; MUSCLE weighs all the sequences together and may choose another, equally valid place. Both
             describe the same change, so count the bases rather than the gap position, and use the chromatogram to settle anything
-            unclear. MUSCLE {shown.version} (self-hosted WebAssembly); hover a column to see its genome position.
+            unclear. Hover a column to see its genome position.
+          </p>
+          <p className="text-xs text-muted-foreground" data-testid="msa-licence">
+            Aligned with MUSCLE {shortVersion(shown.version)} (GPL-3.0, self-hosted) —{" "}
+            <a className="underline underline-offset-2" href={`${import.meta.env.BASE_URL}wasm/biowasm/LICENSES.md`} target="_blank" rel="noreferrer">
+              licence
+            </a>
+            . MUSCLE runs unmodified in your browser as a separate program; the app's own code is MIT-licensed.
           </p>
         </>
       )}

@@ -81,9 +81,17 @@ docs/           decisions, plans, progress notes
 Vertical slice done: data prep, AB1 parser, chromatogram, alignment, classifier, guided workflow, demos, CI.
 Per-site report: print view (Print → Save as PDF) and a re-openable JSON (`src/core/report.ts`); work autosaves in
 the browser only (`src/core/persistence.ts`), with "Clear my work" in the footer.
-Next (Milestone 5): guided questions, MUSCLE multiple alignment (self-hosted).
+Step 4 also shows a MUSCLE multiple alignment of every read analysed for the site (self-hosted WebAssembly).
+Next (Milestone 5): guided questions.
 Open: insertion-position convention vs the pipeline (7 traces differ by 1 bp).
 
-## License
+## Licence and third-party components
 
-No license file yet; all rights reserved until one is added.
+- **This app's own code:** MIT, see [`LICENSE`](LICENSE) (© 2026 Nathan Mathieu).
+- **MUSCLE** (multiple alignment, by Robert C. Edgar): **GPL-3.0**. The unmodified Biowasm WebAssembly build
+  (`muscle/5.1.0`, self-reports 5.2) is served from `public/wasm/biowasm/` and runs in the browser as a separate
+  program; the app does not link or modify it. Source: <https://github.com/rcedgar/muscle> (tag `5.1.0`).
+- **Biowasm** base module and **Aioli** loader (`@biowasm/aioli` 3.2.4): MIT.
+- Details, pinned sources and licence texts: [`public/wasm/biowasm/LICENSES.md`](public/wasm/biowasm/LICENSES.md)
+  (also served with the site at `wasm/biowasm/LICENSES.md`, linked from the multiple-alignment panel). Files are
+  fetched with `pixi run fetch-biowasm` and checked against `public/wasm/biowasm/SHA256SUMS`.

@@ -58,7 +58,15 @@ test("two reads of one site (demo-5 F, demo-6 R) → MUSCLE rows, TSD highlighte
   });
   expect(tsdInBox).toBe(true);
   await expect(page.getByTestId("msa-note")).toContainText("MUSCLE weighs all the sequences together");
-  await expect(page.getByTestId("msa-note")).toContainText("5.2");
+  // Licence footnote: MUSCLE is GPL-3.0, served from this site; the link works under the base path too.
+  const licence = page.getByTestId("msa-licence");
+  await expect(licence).toContainText("MUSCLE 5.2 (GPL-3.0, self-hosted)");
+  const href = await licence.getByRole("link", { name: "licence" }).getAttribute("href");
+  const licenceUrl = new URL(href!, page.url());
+  expect(licenceUrl.pathname).toBe(`${projectName() === "subpath" ? "/excision_app/" : "/"}wasm/biowasm/LICENSES.md`);
+  const res = await page.request.get(licenceUrl.href);
+  expect(res.status()).toBe(200);
+  expect(await res.text()).toContain("GPL-3.0");
 
   // WASM came from this site, under the base path.
   const base = projectName() === "subpath" ? "/excision_app/" : "/";
