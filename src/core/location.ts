@@ -34,6 +34,12 @@ export type GenicType = (typeof GENIC_TYPES)[number];
 export const FLANK_BINS = [1, 2, 3, 4, 5] as const;
 export type FlankCategory = `${(typeof FLANK_BINS)[number]}kb_${"upstream" | "downstream"}`;
 export type LocationCategory = GenicType | FlankCategory | "intergenic";
+/** Every category, in the order listed above (for validation of saved answers and reports). */
+export const LOCATION_CATEGORIES: readonly LocationCategory[] = [
+  ...GENIC_TYPES,
+  ...FLANK_BINS.flatMap((b) => [`${b}kb_upstream`, `${b}kb_downstream`] as FlankCategory[]),
+  "intergenic",
+];
 
 export interface Overlap {
   geneId: string;

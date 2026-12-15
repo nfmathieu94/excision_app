@@ -20,6 +20,9 @@ export interface AutomaticCall {
   call: CallType;
   tentativeCall: CallType;
   reasons: string[];
+  /** Footprint signature and caveats as shown at the reveal (kept for the report; optional for older states). */
+  signature?: string;
+  notes?: string[];
 }
 
 export interface InterpretationLogEntry {
@@ -91,6 +94,17 @@ export function visibleAutomaticCall(s: InterpretationState): AutomaticCall | nu
   return (s.phase === "revealed" || s.phase === "complete") && s.automaticCall ? s.automaticCall : null;
 }
 
+/** Copy only the fields the workflow keeps (a full CallResult may be passed). */
+function snapshotAutomatic(a: AutomaticCall): AutomaticCall {
+  return {
+    call: a.call,
+    tentativeCall: a.tentativeCall,
+    reasons: [...a.reasons],
+    ...(a.signature !== undefined ? { signature: a.signature } : {}),
+    ...(a.notes !== undefined ? { notes: [...a.notes] } : {}),
+  };
+}
+
 export function interpretationReducer(s: InterpretationState, a: InterpretationAction): InterpretationState {
   if (a.type === "reset") {
     if ((s.phase === "revealed" || s.phase === "complete") && !a.force) throw new InterpretationError("Your answer is locked once the app's answer has been shown.");
@@ -110,7 +124,7 @@ export function interpretationReducer(s: InterpretationState, a: InterpretationA
       return { ...s, phase: "evidence", log };
     case "reveal":
       requirePhase(s, "submitted", "reveal the automatic call", "submit your own call first.");
-      return { ...s, phase: "revealed", automaticCall: { call: a.automatic.call, tentativeCall: a.automatic.tentativeCall, reasons: [...a.automatic.reasons] }, log };
+      return { ...s, phase: "revealed", automaticCall: snapshotAutomatic(a.automatic), log };
     case "reconcile": {
       requirePhase(s, "revealed", "reconcile", "the automatic call has not been shown yet or you are already finished.");
       if (!needsReconciliation(s)) throw new InterpretationError("Your call matches the automatic call (or is already reconciled), so there is nothing to reconcile.");
