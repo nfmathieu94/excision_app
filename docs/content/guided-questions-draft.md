@@ -1,7 +1,7 @@
 # Guided questions — DRAFT for instructor editing
 
 - **Date:** 2026-12-15
-- **Status:** draft v1 — edit freely. Nothing here is built yet.
+- **Status:** approved by instructor 2026-12-15 (optional questions labelled); not built yet.
 - **How to edit:** change wording, delete, add, or move questions. Keep each question's `ID` if you only reword
   it (the app uses IDs to save answers); give new questions a new ID. Notes in *italics* are for you, not students.
 
@@ -182,15 +182,18 @@ Outcome-specific hypotheses *(added to the above, chosen by the student's final 
 
 ---
 
-## Optional extras (suggestions — keep, cut, or move)
+## Optional questions (for ambitious students)
 
-- `X-peers` — *(class discussion)* Other students may have analysed the same site in different RILs. How would you
+*Instructor decision 2026-12-15: these are extra questions, each labelled **Optional** in the app. Students may skip
+them; answers (if any) appear in the report under "Optional".*
+
+- `X-peers` — **Optional.** *(class discussion)* Other students may have analysed the same site in different RILs. How would you
   combine everyone's results, and what could differences between RILs tell you?
-- `X-parents` — The expected sequences were built from the parents' known DNA differences. Why is that better than
+- `X-parents` — **Optional.** The expected sequences were built from the parents' known DNA differences. Why is that better than
   using the reference genome alone? What could go wrong if a parent's listed difference is wrong?
-- `X-mping` — Look up mPing and the transposons that move it. Why might a jumping element that is still active be
+- `X-mping` — **Optional.** Look up mPing and the transposons that move it. Why might a jumping element that is still active be
   useful to study, for basic science or for breeding?
-- `X-creative` — Draw (or describe) a diagram of your site before mPing arrived, with mPing, and after it left.
+- `X-creative` — **Optional.** Draw (or describe) a diagram of your site before mPing arrived, with mPing, and after it left.
   *(Could be an upload or a free-text description.)*
 
 ---
