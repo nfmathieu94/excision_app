@@ -10,6 +10,7 @@ export const GLOSSARY = {
   secondPeak: "A smaller peak underneath the main one. Tall second peaks suggest two different DNA molecules were sequenced together.",
   trim: "Cutting off the noisy start and end of the read, where the sequencer is unsure.",
   alignment: "Lining up two sequences base by base to see where they match, differ, or have gaps.",
+  msa: "A multiple alignment lines up three or more sequences at once, so every read and every expected version share one set of columns.",
   allele: "One version of a stretch of DNA. Here: the site with mPing, or the empty site after mPing left.",
 } as const;
 

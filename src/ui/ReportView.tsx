@@ -343,6 +343,16 @@ export function ReportView({ report, mode, onBack, onStudentChange, missingChrom
           {interpreted.length > 0 && !anyComplete && (
             <p className="rpt-incomplete"><span className="rpt-flag">Incomplete</span> No footprint interpretation for this site was finished.</p>
           )}
+          {report.msa && (
+            <figure className="rpt-figure" data-testid="report-msa-figure">
+              <figcaption className="eyebrow">Multiple alignment of all reads (MUSCLE {report.msa.version}, {report.msa.package})</figcaption>
+              <pre className="rpt-pre" data-testid="report-msa" tabIndex={0}>{report.msa.excerpt}</pre>
+              <p className="text-xs text-muted-foreground">
+                Columns around the empty site's TSD; × marks a column where a read differs from the empty site, ^ the TSD. MUSCLE may place a
+                gap in a repeat differently from the pairwise excerpt above; both describe the same change. Sequences: {report.msa.sequences.join(", ")}.
+              </p>
+            </figure>
+          )}
         </section>
 
         {notInterpreted.length > 0 && (
