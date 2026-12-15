@@ -8,7 +8,7 @@
 // Flanking sites: the pipeline's rule (location.ts) prefers an upstream gene over a nearer downstream gene in the
 // same 1-kb band, so a student who names the truly nearest gene is not wrong: the accepted genes are the reported
 // gene, every gene giving the identical category (band + direction), and the nearest gene.
-import { formatBp } from "./genomeLayout";
+import { formatBp, siteText } from "./genomeLayout";
 import { flank, flankBin, siteLocation, type LocationCategory, type SiteLocation } from "./location";
 import { recordReveal } from "./recordReveal";
 import type { Region } from "./schema";
@@ -125,9 +125,7 @@ export function describeLocationAnswer(a: Pick<LocationAnswer, "category" | "gen
 
 // ---- Explanation ------------------------------------------------------------------------------------------------
 
-export function siteText(chrom: string, site: { start: number; end: number }): string {
-  return site.start === site.end ? `${chrom}:${formatBp(site.start)}` : `${chrom}:${formatBp(site.start)}–${formatBp(site.end)}`;
-}
+export { siteText };
 
 const POINTS = { "+": "points right (+ strand)", "-": "points left (− strand)" } as const;
 

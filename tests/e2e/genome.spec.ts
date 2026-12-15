@@ -60,7 +60,7 @@ test("+ strand site: browser renders; wrong answer → reveal → reconcile → 
   await expect(browser.locator("g.gb-track")).toHaveCount(exp.region.genes.length);
   for (const g of exp.region.genes) await expect(browser.locator(`g.gb-track[data-gene="${g.id}"]`)).toBeAttached();
   await expect(page.getByTestId("site-marker")).toBeVisible();
-  await expect(browser).toContainText("mPing site · Chr7:2,675,928");
+  await expect(browser).toContainText("mPing site · Chr7:2,675,928–2,675,930");
   await expectNoAppLocation(page, exp);
 
   // A wrong answer: inside a CDS of the first gene that is not the app's gene.
@@ -172,10 +172,41 @@ test("zoom, pan, drag, keyboard and zoom to site", async ({ page }) => {
   expect(x).toBeGreaterThan(0.4 * w);
   expect(x).toBeLessThan(0.6 * w);
 
-  // Hover/focus tooltip on a gene part.
+  // Hover tooltip on a gene part.
   await page.getByRole("button", { name: "Whole region" }).click();
-  await page.locator(".gb-block").first().focus();
+  await page.locator(".gb-block").first().hover();
   await expect(page.getByTestId("genome-tooltip")).toContainText(/bp\)/);
+});
+
+test("keyboard: one tab stop for the plot, [ and ] step through gene parts, skip link", async ({ page }) => {
+  await page.goto("/");
+  await pickSite(page, MINUS);
+  const frame = page.getByRole("group", { name: /Genome view of Chr5/ });
+  await expect(frame).toBeVisible();
+  // Gene parts are not tab stops.
+  for (const el of await page.locator("[data-part]").all()) await expect(el).toHaveAttribute("tabindex", "-1");
+  await frame.focus();
+  await page.keyboard.press("]");
+  const inPart = () => page.evaluate(() => document.activeElement?.hasAttribute("data-part") ?? false);
+  await expect.poll(inPart).toBe(true);
+  const tip = page.getByTestId("genome-tooltip");
+  await expect(tip).toBeVisible();
+  const first = await tip.textContent();
+  await page.keyboard.press("]");
+  await expect(tip).not.toHaveText(first ?? "");
+  await page.keyboard.press("[");
+  await expect(tip).toHaveText(first ?? "");
+  await page.keyboard.press("Escape");
+  await expect(frame).toBeFocused();
+  // Tab leaves the plot in one step.
+  await page.keyboard.press("Tab");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-testid=genome-svg]") == null)).toBe(true);
+  await expect(page.getByTestId("genome-browser")).toContainText("[ and ]");
+  // Skip link jumps over the browser to the answer.
+  const skip = page.getByRole("link", { name: "Skip to your answer" });
+  await skip.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#location-answer")).toBeFocused();
 });
 
 test("feature table toggle lists every gene part", async ({ page }) => {

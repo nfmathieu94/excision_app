@@ -81,14 +81,33 @@ export function GenomeBrowser({ region }: { region: Region }) {
   const zoom = (factor: number) => setView((v) => zoomView(v, factor, bounds));
   const pan = (dir: -1 | 1) => setView((v) => panView(v, dir * PAN_FRACTION * (v.end - v.start + 1), bounds));
 
+  /** Roving focus: the plot is one tab stop; [ and ] move focus between gene parts in left-to-right order. */
+  const stepPart = (dir: -1 | 1) => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const parts = [...frame.querySelectorAll<SVGElement>("[data-part]")].sort(
+      (a, b) => Number(a.getAttribute("x")) - Number(b.getAttribute("x")) || Number(a.getAttribute("y")) - Number(b.getAttribute("y")),
+    );
+    if (parts.length === 0) return;
+    const i = parts.indexOf(document.activeElement as SVGElement);
+    const next = i < 0 ? (dir > 0 ? 0 : parts.length - 1) : (i + dir + parts.length) % parts.length;
+    parts[next]!.focus();
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const k = e.key;
+    if (k === "[" || k === "]") {
+      e.preventDefault();
+      stepPart(k === "]" ? 1 : -1);
+      return;
+    }
     if (k === "ArrowLeft" || k === "ArrowRight") pan(k === "ArrowLeft" ? -1 : 1);
     else if (k === "+" || k === "=") zoom(2);
     else if (k === "-" || k === "_") zoom(0.5);
-    else return;
+    else if (k !== "Escape") return;
     e.preventDefault();
     setTip(null);
+    // The focused part may move or leave the view: keep focus on the plot itself.
+    if (document.activeElement !== frameRef.current) frameRef.current?.focus();
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -126,7 +145,9 @@ export function GenomeBrowser({ region }: { region: Region }) {
   }, [region]);
 
   const site = L.site;
-  const flagLeft = Math.min(Math.max(site.x, 70), Math.max(70, width - 70));
+  // Keep the flag (≈ 7 px per character) inside the plot.
+  const flagHalf = (("mPing site · ".length + site.label.length) * 7) / 2 + 10;
+  const flagLeft = width <= 2 * flagHalf ? width / 2 : Math.min(Math.max(site.x, flagHalf), width - flagHalf);
 
   return (
     <div className="genome space-y-3" data-testid="genome-browser">
@@ -180,8 +201,9 @@ export function GenomeBrowser({ region }: { region: Region }) {
         onMouseLeave={hideTip}
       >
         <p id={helpId} className="sr-only">
-          Drag sideways or use the left and right arrow keys to move along the chromosome; plus and minus zoom. Tab
-          through the gene parts to hear their type and coordinates, or open the feature table below.
+          Drag sideways or use the left and right arrow keys to move along the chromosome; plus and minus zoom. Press
+          the right bracket and left bracket keys to step through the gene parts and hear their type and coordinates;
+          Escape returns to the view. The feature table below lists every part.
         </p>
         <svg width={width} height={L.height} className="block" data-testid="genome-svg">
           {/* ruler */}
@@ -253,7 +275,8 @@ export function GenomeBrowser({ region }: { region: Region }) {
                               width={Math.max(2, i.x2 - i.x1)}
                               y={i.y - 6}
                               height={12}
-                              tabIndex={0}
+                              tabIndex={-1}
+                              data-part=""
                               role="img"
                               aria-label={featureLabel(info)}
                               onMouseEnter={() => showTip(info, (i.x1 + i.x2) / 2, i.y)}
@@ -274,7 +297,8 @@ export function GenomeBrowser({ region }: { region: Region }) {
                             y={b.y}
                             height={b.h}
                             rx={1.5}
-                            tabIndex={0}
+                            tabIndex={-1}
+                            data-part=""
                             role="img"
                             aria-label={featureLabel(info)}
                             onMouseEnter={() => showTip(info, b.x + b.w / 2, b.y + b.h / 2)}
@@ -407,6 +431,13 @@ function Legend() {
         (+ strand); ← means right to left (− strand). <strong className="text-foreground">Upstream</strong> means before
         the gene's start, against its arrow; <strong className="text-foreground">downstream</strong> means after its
         end, in the direction of its arrow. So for a ← gene, upstream is on its right.
+      </p>
+      <p className="mt-2 text-muted-foreground">
+        <span className="font-medium text-foreground">Keyboard:</span> click or Tab into the view, then{" "}
+        <kbd className="font-mono">←</kbd> <kbd className="font-mono">→</kbd> move along the chromosome,{" "}
+        <kbd className="font-mono">+</kbd> <kbd className="font-mono">−</kbd> zoom, and{" "}
+        <kbd className="font-mono">[</kbd> and <kbd className="font-mono">]</kbd> step through the gene parts (Esc to
+        return).
       </p>
     </div>
   );

@@ -137,6 +137,11 @@ export function niceStep(n: number, maxTicks: number): number {
 
 export const formatBp = (n: number): string => Math.round(n).toLocaleString("en-US");
 
+/** "Chr5:15,213,006" for one base, "Chr5:15,213,006–15,213,008" for a span. */
+export function siteText(chrom: string, site: { start: number; end: number }): string {
+  return site.start === site.end ? `${chrom}:${formatBp(site.start)}` : `${chrom}:${formatBp(site.start)}–${formatBp(site.end)}`;
+}
+
 export function formatTick(pos: number, step: number): string {
   return step % 1000 === 0 ? `${formatBp(pos / 1000)} kb` : formatBp(pos);
 }
@@ -233,7 +238,7 @@ export function genomeLayout(region: Pick<Region, "chrom" | "site" | "genes">, v
     x1: x(s.start),
     x2: x(s.end + 1),
     visible: s.end >= view.start && s.start <= view.end,
-    label: `${region.chrom}:${formatBp(s.start)}`,
+    label: siteText(region.chrom, s),
   };
   return { width, height, ticks: rulerTicks(view, width), tracks, site };
 }

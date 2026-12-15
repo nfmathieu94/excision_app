@@ -170,7 +170,10 @@ describe("genomeLayout", () => {
     const L = genomeLayout(region, view, width);
     expect(L.site.visible).toBe(true);
     expect(L.site.x).toBeCloseTo(((25000 + 25003) / 2 - 15000) / 20000 * width, 5);
-    expect(L.site.label).toBe("Chr1:25,000");
+    expect(L.site.label).toBe("Chr1:25,000–25,002"); // multi-base sites show their range
+    const ref = genomeLayout({ ...region, site: { start: 25000, end: 25429 } }, view, width);
+    expect(ref.site.label).toBe("Chr1:25,000–25,429");
+    expect(genomeLayout({ ...region, site: { start: 25000, end: 25000 } }, view, width).site.label).toBe("Chr1:25,000");
     const off = genomeLayout(region, { start: 15000, end: 16000 }, width);
     expect(off.site.visible).toBe(false);
   });
