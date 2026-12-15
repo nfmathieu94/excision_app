@@ -13,7 +13,33 @@ import {
   type InterpretationAction,
   type InterpretationState,
 } from "@/core/interpretation";
-import { appLocation, locationWorkflow, type LocationAction, type LocationAnswer, type LocationState } from "@/core/locationAnswer";
+import { appLocation, explainLocation, locationWorkflow, type LocationAction, type LocationAnswer, type LocationState } from "@/core/locationAnswer";
+import {
+  browserStorage,
+  clearWork,
+  emptyWork,
+  evidenceOf,
+  frozenEvidence,
+  interpretationKey,
+  isFurther,
+  loadWork,
+  mergeWork,
+  restoredInterpretations,
+  saveWorkMerged,
+  STORAGE_KEY,
+  storageWarning,
+  withFrozenEvidence,
+  type ReadEvidence,
+  setSiteLocation,
+  siteFootprintComplete,
+  upsertRead,
+  type ReadWork,
+  type SavedWork,
+  type SiteWork,
+  type ToolLogEntry,
+} from "@/core/persistence";
+import { alignmentExcerpt, buildReport, MAX_REPORT_FILE_BYTES, parseReport, siteInfo, type ReportV1 } from "@/core/report";
+import { CALL_INFO } from "@/core/presentation";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "@/core/settings";
 import { mottTrim } from "@/core/trim";
 import type { Demo, Region } from "@/core/schema";
@@ -30,7 +56,9 @@ import { RevealPanel } from "./RevealPanel";
 import { StepCard } from "./StepCard";
 import { Term } from "./Term";
 import { TraceLoader, type LoadedTrace } from "./TraceLoader";
-import { loadAppData, loadDemoFile, loadLocus, loadRegion, type AppData } from "./data";
+import { loadAppData, loadDemoFile, loadLocus, loadManifest, loadRegion, type AppData, type Manifest } from "./data";
+import { chromatogramSnapshot } from "./chromatogramSnapshot";
+import { ReportView } from "./ReportView";
 
 /** Wait this long after the last trim/settings change before re-running the analysis. */
 const ANALYSIS_DEBOUNCE_MS = 200;
@@ -41,11 +69,6 @@ interface LoadedFile {
   trace: Trace;
   info: LoadedTrace;
 }
-interface ToolLogEntry {
-  n: number;
-  tool: string;
-  detail: string;
-}
 interface AnalysisState {
   request: AnalysisRequest;
   attempt: number;
@@ -54,6 +77,33 @@ interface AnalysisState {
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The student's browser storage (null when blocked); every access goes through persistence.ts (try/catch). */
+const storage = browserStorage();
+
+type View = { kind: "workflow" } | { kind: "report"; entryId: string; generatedAt: string } | { kind: "saved"; report: ReportV1 };
+
+const isEmptyWork = (w: SavedWork) => Object.keys(w.sites).length === 0 && !w.student.name && !w.student.section && w.lastEntryId === null;
+
+/** The evidence a footprint call is made on, from the analysis request and its result (frozen at the reveal). */
+function evidenceFrom(req: AnalysisRequest, r: CallResult): ReadEvidence {
+  return {
+    trim: req.trim ?? r.trim,
+    settings: req.settings ?? DEFAULT_SETTINGS,
+    alignmentExcerpt: alignmentExcerpt(r, req.locus.chrom),
+    orientation: req.forceOrientation ?? r.best?.orientation ?? null,
+    orientationChosenBy: req.forceOrientation ? "student" : "app",
+  };
+}
+
+/** A read's status in plain words, for the list of reads saved for a site. */
+function readStatus(r: ReadWork): string {
+  const s = r.interpretation;
+  if (s.phase === "complete") return `finished · final call ${s.finalCall ? CALL_INFO[s.finalCall].label : "—"}`;
+  if (s.phase === "revealed") return "app's call shown, not finished";
+  if (s.phase === "submitted") return "your call recorded";
+  return "not interpreted yet";
+}
 
 /** Read bases at the junction of the best alignment, as a forward-trace base range (for the chromatogram). */
 function junctionHighlight(r: CallResult | null): BaseRange | undefined {
@@ -67,11 +117,23 @@ function junctionHighlight(r: CallResult | null): BaseRange | undefined {
 }
 
 export function App() {
+  // Saved work from this browser (answers, read metadata; never trace contents).
+  const [initial] = useState(() => loadWork(storage));
+  const [work, setWork] = useState<SavedWork>(initial.work);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
+  /** The last save's problem (null = saved): "blocked" = newer-version data in storage, "failed" = write error. */
+  const [saveProblem, setSaveProblem] = useState<"failed" | "blocked" | null>(null);
+  const lastSaveProblem = useRef<"failed" | "blocked" | null>(null);
+  /** Evidence frozen at each read's reveal (key entryId|sha256); the report shows it, not later changes. */
+  const [frozen, setFrozen] = useState<ReadonlyMap<string, ReadEvidence>>(() => frozenEvidence(initial.work));
+  const freezeEvidence = (key: string | null, ev: ReadEvidence) => {
+    if (key === null) return;
+    setFrozen((m) => (m.has(key) ? m : new Map(m).set(key, ev)));
+  };
+
   const [data, setData] = useState<AppData | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
-  useEffect(() => {
-    loadAppData().then(setData, (e) => setDataError(errorText(e)));
-  }, []);
+  const [manifest, setManifest] = useState<Manifest | null>(null);
 
   // Step 1: selection and its locus.
   const [selection, setSelection] = useState<Selection>({});
@@ -99,7 +161,8 @@ export function App() {
   // locked); the return is logged as "resume".
   // The genome step stays locked (nothing fetched or computed) until the footprint interpretation is complete.
   const [interp, setInterpState] = useState<InterpretationState>(initialInterpretation);
-  const unlocked = locationUnlocked(interp);
+  // Open once any read of this site has a finished interpretation (saved reads count after a reload).
+  const unlocked = locationUnlocked(interp) || (entry !== null && siteFootprintComplete(work.sites[entry.entryId]));
   const [regionAttempt, setRegionAttempt] = useState(0);
   const [regionState, setRegionState] = useState<{ file: string; attempt: number; region?: Region; error?: string } | null>(null);
   useEffect(() => {
@@ -117,7 +180,33 @@ export function App() {
   const region = regionCurrent?.region ?? null;
   const regionError = regionCurrent?.error ?? null;
   type LocEntry = { state: LocationState; error: string | null };
-  const [locByEntry, setLocByEntry] = useState<ReadonlyMap<string, LocEntry>>(() => new Map());
+  const [locByEntry, setLocByEntry] = useState<ReadonlyMap<string, LocEntry>>(
+    () => new Map(Object.values(initial.work.sites).filter((x) => x.location.phase !== "evidence").map((x) => [x.entryId, { state: x.location, error: null }])),
+  );
+  /** The explanation shown with the app's location, per site (kept for the report). */
+  const [locExplanations, setLocExplanations] = useState<ReadonlyMap<string, string | null>>(
+    () => new Map(Object.values(initial.work.sites).map((x) => [x.entryId, x.locationExplanation])),
+  );
+  useEffect(() => {
+    loadAppData().then(
+      (d) => {
+        setData(d);
+        // Come back to the last site the student worked on (its answers are restored below).
+        const id = initial.work.lastEntryId;
+        const e = id ? d.entries.find((x) => x.entryId === id) : undefined;
+        if (!e) return;
+        setSelection((s) => (s.entryId ? s : { population: e.population, line: e.line, entryId: e.entryId }));
+        setLocByEntry((m) => {
+          const cur = m.get(e.entryId);
+          if (!cur || cur.state.phase === "evidence") return m;
+          return new Map(m).set(e.entryId, { state: locationWorkflow.reducer(cur.state, { type: "resume" }), error: null });
+        });
+      },
+      (e) => setDataError(errorText(e)),
+    );
+    // Only for the report's data version; the app works without it.
+    loadManifest().then(setManifest, () => setManifest(null));
+  }, [initial]);
   const locCurrent: LocEntry = (entry && locByEntry.get(entry.entryId)) || { state: locationWorkflow.initial(), error: null };
   /** Entering a site whose location answer was already submitted: log the return visit. */
   const visitLocation = (entryId: string | undefined) => {
@@ -129,22 +218,29 @@ export function App() {
     });
   };
   // Location actions come only from event handlers (no async callbacks), so the render's state is current.
-  const actLocation = (...actions: LocationAction[]) => {
-    if (!entry) return;
+  /** Apply location actions atomically; false (and the message shown) when the workflow refuses them. */
+  const actLocation = (...actions: LocationAction[]): boolean => {
+    if (!entry) return false;
     const id = entry.entryId;
     try {
       const state = actions.reduce(locationWorkflow.reducer, locCurrent.state);
       setLocByEntry((m) => new Map(m).set(id, { state, error: null }));
+      return true;
     } catch (e) {
       if (!(e instanceof InterpretationError)) throw e;
       const error = e.message;
       setLocByEntry((m) => new Map(m).set(id, { ...locCurrent, error }));
+      return false;
     }
   };
   const submitLocation = (answer: LocationAnswer, justification: string) => {
     if (!region) return;
     // The app's location is computed only now, after the student has committed.
-    actLocation({ type: "submit", answer, justification }, { type: "reveal", app: appLocation(region) });
+    const app = appLocation(region);
+    const id = entry?.entryId;
+    // The explanation is kept only once the workflow has accepted the answer.
+    if (actLocation({ type: "submit", answer, justification }, { type: "reveal", app }) && id)
+      setLocExplanations((m) => new Map(m).set(id, explainLocation(app, region)));
   };
   const loc = locCurrent.state;
   const locationStatus =
@@ -188,11 +284,37 @@ export function App() {
   };
   // One interpretation per site + read (entryId|sha256). Switching saves the current one and restores the next
   // (a revealed call stays locked; the return is logged as "resume"); a new pair starts afresh.
-  const savedInterps = useRef(new Map<string, InterpretationState>());
+  const [restored] = useState(() => restoredInterpretations(initial.work));
+  const savedInterps = useRef(restored);
   const interpKey = useRef<string | null>(null);
+  /** The read on screen as a saved record (updated after each render), committed to `work` when switching away. */
+  const currentReadRef = useRef<{ entryId: string; read: ReadWork } | null>(null);
+  /** What is needed to draw the open read's chromatogram snapshot for the report (kept in memory only). */
+  const snapshotSource = useRef<{ sha256: string; trace: Trace; trim: BaseRange; highlight: BaseRange | undefined } | null>(null);
+  const [snapshots, setSnapshots] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const captureSnapshot = () => {
+    const src = snapshotSource.current;
+    if (!src) return;
+    const url = chromatogramSnapshot(src.trace, src.trim, src.highlight);
+    setSnapshots((m) => {
+      const n = new Map(m);
+      if (url) n.set(src.sha256, url);
+      else n.delete(src.sha256);
+      return n;
+    });
+  };
+  const commitCurrentRead = () => {
+    const cur = currentReadRef.current;
+    if (!cur) return;
+    // The interpretation ref may be newer than the last render (an analysis can reveal in between).
+    const latestInterp = interpKey.current === interpretationKey(cur.entryId, cur.read.sha256) ? interpRef.current : cur.read.interpretation;
+    setWork((w) => upsertRead(w, cur.entryId, { ...cur.read, interpretation: latestInterp }));
+    captureSnapshot();
+  };
   const switchInterpretation = (entryId: string | undefined, sha256: string | undefined) => {
     const next = `${entryId ?? ""}|${sha256 ?? ""}`;
     if (next === interpKey.current) return;
+    commitCurrentRead();
     if (interpKey.current !== null) savedInterps.current.set(interpKey.current, interpRef.current);
     interpKey.current = next;
     const saved = savedInterps.current.get(next);
@@ -235,7 +357,10 @@ export function App() {
           setAnalysis({ request, attempt, result });
           // A submitted call waiting for its analysis is revealed as soon as the analysis arrives.
           const s = interpRef.current;
-          if (s.phase === "submitted") setInterp(interpretationReducer(s, { type: "reveal", automatic: result }));
+          if (s.phase === "submitted") {
+            freezeEvidence(interpKey.current, evidenceFrom(request, result));
+            setInterp(interpretationReducer(s, { type: "reveal", automatic: result }));
+          }
         },
         (e) => latest.current === mine && setAnalysis({ request, attempt, error: errorText(e) }),
       );
@@ -249,9 +374,194 @@ export function App() {
   const analysisError = fresh ? (analysis.error ?? null) : null;
   const highlight = useMemo(() => junctionHighlight(result), [result]);
 
+  // The open read as a saved record: metadata, trim, settings, log, alignment excerpt and its interpretation.
+  const excerpt = useMemo(() => (result && locus ? alignmentExcerpt(result, locus.chrom) : null), [result, locus]);
+  const currentRead = useMemo<{ entryId: string; read: ReadWork } | null>(() => {
+    if (!file || !entry || !result) return null;
+    const read: ReadWork = {
+        sha256: file.info.sha256,
+        fileName: file.info.fileName,
+        sampleName: file.info.sampleName,
+        bases: file.info.bases,
+        demoId: file.info.demoId ?? null,
+        orientation: forceOrientation ?? result.best?.orientation ?? null,
+        orientationChosenBy: forceOrientation ? "student" : "app",
+        trim,
+        settings,
+        toolLog,
+        alignmentExcerpt: excerpt,
+        interpretation: interp,
+    };
+    // After the reveal the saved evidence stays as it was when the call was made.
+    return { entryId: entry.entryId, read: withFrozenEvidence(read, frozen.get(interpretationKey(entry.entryId, file.info.sha256))) };
+  }, [file, entry, result, forceOrientation, trim, settings, toolLog, excerpt, interp, frozen]);
+  useEffect(() => {
+    currentReadRef.current = currentRead;
+    snapshotSource.current = file ? { sha256: file.info.sha256, trace: file.trace, trim, highlight } : null;
+  });
+
+  // Everything worth keeping, saved to this browser on every change.
+  const effectiveWork = useMemo<SavedWork>(() => {
+    let w = currentRead ? upsertRead(work, currentRead.entryId, currentRead.read) : work;
+    for (const [id, l] of locByEntry) w = setSiteLocation(w, id, l.state, locExplanations.get(id) ?? null);
+    return { ...w, lastEntryId: selection.entryId ?? w.lastEntryId };
+  }, [work, currentRead, locByEntry, locExplanations, selection.entryId]);
+  const effectiveWorkRef = useRef(effectiveWork);
+  useEffect(() => {
+    effectiveWorkRef.current = effectiveWork;
+    // Nothing to keep (a fresh start, or just cleared): write nothing, so another tab's work is never wiped.
+    if (isEmptyWork(effectiveWork)) return;
+    // Merge with what another tab may have saved since: the furthest state of each answer wins.
+    const { status } = saveWorkMerged(storage, effectiveWork);
+    const problem = status === "saved" ? null : status;
+    if (problem === lastSaveProblem.current) return;
+    lastSaveProblem.current = problem;
+    void Promise.resolve().then(() => {
+      setSaveProblem(problem);
+      if (problem) setNoticeDismissed(false);
+    });
+  }, [effectiveWork]);
+
+  // Another tab saved: take in every answer that is further along there (a revealed answer is never downgraded).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== STORAGE_KEY) return;
+      const incoming = loadWork(storage);
+      if (incoming.status !== "ok" && incoming.status !== "migrated") return;
+      const w = incoming.work;
+      setWork((cur) => mergeWork(w, cur));
+      setFrozen((m) => {
+        const add = [...frozenEvidence(w)].filter(([k]) => !m.has(k));
+        return add.length ? new Map([...m, ...add]) : m;
+      });
+      for (const site of Object.values(w.sites)) {
+        for (const r of site.reads) {
+          const key = interpretationKey(site.entryId, r.sha256);
+          if (key === interpKey.current) {
+            if (isFurther(r.interpretation, interpRef.current)) {
+              interpRef.current = r.interpretation;
+              setInterpState(r.interpretation);
+            }
+          } else {
+            const saved = savedInterps.current.get(key);
+            if (!saved || isFurther(r.interpretation, saved)) savedInterps.current.set(key, r.interpretation);
+          }
+        }
+      }
+      const wins = Object.values(w.sites).filter((x) => x.location.phase !== "evidence");
+      setLocByEntry((m) => {
+        let n = m;
+        for (const x of wins) {
+          const cur = m.get(x.entryId);
+          if (!cur || isFurther(x.location, cur.state)) n = new Map(n).set(x.entryId, { state: x.location, error: null });
+        }
+        return n;
+      });
+      setLocExplanations((m) => {
+        let n = m;
+        for (const x of wins) if (x.locationExplanation && !m.get(x.entryId)) n = new Map(n).set(x.entryId, x.locationExplanation);
+        return n;
+      });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  // Report view (replaces the workflow on screen; the workflow stays mounted so nothing typed is lost).
+  const [view, setView] = useState<View>({ kind: "workflow" });
+  const returnScroll = useRef(0);
+  const openReport = () => {
+    if (!entry) return;
+    captureSnapshot();
+    returnScroll.current = window.scrollY;
+    setView({ kind: "report", entryId: entry.entryId, generatedAt: new Date().toISOString() });
+  };
+  const backToWorkflow = () => {
+    setView({ kind: "workflow" });
+    const y = returnScroll.current;
+    requestAnimationFrame(() => window.scrollTo({ top: y }));
+  };
+  const liveReport = useMemo<ReportV1 | null>(() => {
+    if (view.kind !== "report" || !data) return null;
+    const e = data.entries.find((x) => x.entryId === view.entryId);
+    if (!e) return null;
+    const site: SiteWork = effectiveWork.sites[view.entryId] ?? { entryId: e.entryId, reads: [], location: locationWorkflow.initial(), locationExplanation: null };
+    return buildReport(site, {
+      generatedAt: view.generatedAt,
+      appVersion: __APP_VERSION__,
+      data: manifest ? { assembly: "MSU7", dataVersion: manifest.dataVersion, manifestHashes: manifest.inputs } : { assembly: "MSU7", dataVersion: "unknown", manifestHashes: {} },
+      student: effectiveWork.student,
+      site: siteInfo(e, entry?.entryId === e.entryId ? locus : null),
+      chromatograms: Object.fromEntries(snapshots),
+    });
+  }, [view, data, effectiveWork, manifest, entry, locus, snapshots]);
+
+  // Open a saved report file (read-only).
+  const [savedError, setSavedError] = useState<string | null>(null);
+  const openSavedReport = async (f: File) => {
+    if (f.size > MAX_REPORT_FILE_BYTES) {
+      setSavedError(`${f.name} is too large to be a report from this app (over 5 MB). Pick the .json file downloaded from the report page.`);
+      return;
+    }
+    let text: string;
+    try {
+      text = await f.text();
+    } catch {
+      setSavedError(`Could not read ${f.name}.`);
+      return;
+    }
+    const r = parseReport(text);
+    if (!r.ok) {
+      setSavedError(r.error);
+      return;
+    }
+    setSavedError(null);
+    returnScroll.current = window.scrollY;
+    setView({ kind: "saved", report: r.report });
+  };
+
+  // "Clear my work": wipe this browser's saved work and start the workflow afresh.
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const clearEverything = () => {
+    fileRequest.current++; // ignore any file still loading
+    clearWork(storage);
+    lastSaveProblem.current = null;
+    setSaveProblem(null);
+    setFrozen(new Map());
+    setWork(emptyWork());
+    setLocByEntry(new Map());
+    setLocExplanations(new Map());
+    savedInterps.current = new Map();
+    interpKey.current = null;
+    currentReadRef.current = null;
+    setSnapshots(new Map());
+    setFile(null);
+    setBusy(false);
+    setFileError(null);
+    setSelection({});
+    setTrim({ start: 0, end: 0 });
+    setSettings(DEFAULT_SETTINGS);
+    setForceOrientation(undefined);
+    setShowSecondary(false);
+    setToolLog([]);
+    resetInterpretation();
+    setView({ kind: "workflow" });
+    setNoticeDismissed(true);
+    setConfirmClear(false);
+    setCleared(true);
+  };
+
+  const siteWork = entry ? effectiveWork.sites[entry.entryId] : undefined;
+  const otherSavedReads = siteWork?.reads.filter((r) => r.sha256 !== file?.info.sha256) ?? [];
+  const siteDone = siteFootprintComplete(siteWork);
+  const restoredSites = Object.values(initial.work.sites).filter((x) => x.reads.length > 0 || x.location.phase !== "evidence").length;
+  const storageNotice = storageWarning(initial.status, saveProblem);
+
   const demo = data?.demos.find((d) => d.id === file?.info.demoId);
 
   const changeSelection = (s: Selection) => {
+    setCleared(false);
     setSelection(s);
     if (s.entryId !== selection.entryId) {
       visitLocation(s.entryId);
@@ -265,6 +575,7 @@ export function App() {
   const loadTrace = async (getBuffer: () => Promise<ArrayBuffer>, fileName: string, opts: { demoId?: string; select?: Selection } = {}) => {
     const id = ++fileRequest.current;
     setBusy(true);
+    setCleared(false);
     try {
       const buf = await getBuffer();
       const trace = parseAbif(buf, fileName);
@@ -275,10 +586,21 @@ export function App() {
         if (opts.select.entryId !== selection.entryId) visitLocation(opts.select.entryId);
       }
       setFile({ trace, info: { fileName, sha256, bases: trace.bases.length, sampleName: trace.sampleName, ...(opts.demoId ? { demoId: opts.demoId } : {}) } });
-      setTrim(mottTrim(trace.quals, settings.trimCutoff));
-      setForceOrientation(undefined);
+      // Reopening a saved read restores its trim, settings, troubleshooting log and chosen strand.
+      const target = opts.select?.entryId ?? selection.entryId;
+      const saved = target ? effectiveWorkRef.current.sites[target]?.reads.find((r) => r.sha256 === sha256) : undefined;
+      if (saved) {
+        const ev = evidenceOf(saved);
+        setTrim(ev.trim);
+        setSettings(ev.settings);
+        setToolLog(saved.toolLog);
+        setForceOrientation(ev.orientationChosenBy === "student" && ev.orientation ? ev.orientation : undefined);
+      } else {
+        setTrim(mottTrim(trace.quals, settings.trimCutoff));
+        setForceOrientation(undefined);
+        setToolLog([]);
+      }
       setShowSecondary(false);
-      setToolLog([]);
       setFileError(null);
       switchInterpretation(opts.select?.entryId ?? selection.entryId, sha256);
     } catch (e) {
@@ -362,7 +684,7 @@ export function App() {
 
   return (
     <div className="app-shell min-h-dvh">
-      <header className="mx-auto max-w-5xl px-4 pt-8 pb-4 sm:px-6 sm:pt-12">
+      <header className={`mx-auto max-w-5xl px-4 pt-8 pb-4 sm:px-6 sm:pt-12 ${view.kind === "workflow" ? "" : "print:hidden"}`}>
         <p className="eyebrow">Rice genetics lab · Sanger read explorer</p>
         <h1 className="font-display mt-1 text-4xl font-semibold tracking-tight sm:text-5xl">{APP_NAME}</h1>
         <p className="mt-3 max-w-2xl text-base text-muted-foreground">
@@ -372,7 +694,42 @@ export function App() {
         </p>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-5 px-4 pb-16 sm:px-6">
+      {view.kind !== "workflow" && (
+        <div className="mx-auto max-w-5xl px-4 pb-10 sm:px-6 print:max-w-none print:p-0">
+          {view.kind === "saved" ? (
+            <ReportView report={view.report} mode="saved" onBack={backToWorkflow} />
+          ) : liveReport ? (
+            <ReportView
+              report={liveReport}
+              mode="live"
+              onBack={backToWorkflow}
+              onStudentChange={(student) => setWork((w) => ({ ...w, student }))}
+              missingChromatograms={liveReport.reads.filter((r) => !r.chromatogramPng).length}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">Preparing your report…</p>
+          )}
+        </div>
+      )}
+
+      <main hidden={view.kind !== "workflow"} className="mx-auto max-w-5xl space-y-5 px-4 pb-10 sm:px-6">
+        {!noticeDismissed && (storageNotice || restoredSites > 0) && (
+          <Alert variant={storageNotice ? "destructive" : "default"} data-testid="restore-notice">
+            <AlertTitle>{storageNotice ? "About your saved work" : "Welcome back: your saved work was restored"}</AlertTitle>
+            <AlertDescription>
+              {storageNotice ??
+                `Your answers for ${restoredSites === 1 ? "1 site" : `${restoredSites} sites`} were restored from this browser, and reports for them are still available. Chromatograms are not saved: reopen the .ab1 file (or the example) to see one again. Answers that were locked stay locked.`}
+              <Button variant="ghost" size="sm" className="mt-1 -ml-2 w-fit" onClick={() => setNoticeDismissed(true)}>
+                Dismiss
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {cleared && (
+          <p role="status" data-testid="cleared-status" className="rounded-xl border border-dashed px-4 py-3 text-sm">
+            Your work was cleared from this browser. Pick a site to start again.
+          </p>
+        )}
         <p data-testid="interpretation-status" role="status" aria-live="polite" className="sr-only">
           {statusMessage}
         </p>
@@ -396,6 +753,26 @@ export function App() {
 
         <StepCard n={2} title="Open your sequencing file" state={file ? "done" : "active"} lede="The .ab1 file from the sequencing facility for this RIL and site.">
           <TraceLoader demos={data?.demos ?? []} loaded={file?.info ?? null} error={fileError} busy={busy} onFile={openFile} onDemo={openDemo} />
+          {otherSavedReads.length > 0 && (
+            <div className="rounded-xl border border-dashed p-3 text-sm" data-testid="saved-reads">
+              <p className="eyebrow">Saved in this browser for this site</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                {otherSavedReads.map((r) => (
+                  <li key={r.sha256}>
+                    <span className="font-mono text-xs break-all">{r.fileName}</span> · {readStatus(r)}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-muted-foreground">
+                To see a read's chromatogram again, reopen its .ab1 file; its answers come back as you left them.
+              </p>
+              {siteDone && (
+                <Button variant="outline" size="sm" className="mt-2" data-testid="report-button-saved" onClick={openReport}>
+                  Get your report for this site
+                </Button>
+              )}
+            </div>
+          )}
         </StepCard>
 
         <StepCard
@@ -514,8 +891,9 @@ export function App() {
             analysisError={analysisError}
             onSubmit={(call: CallType, justification: string) => {
               const submit: InterpretationAction = { type: "submit", call, justification };
-              if (fresh && analysis.result) act(submit, { type: "reveal", automatic: analysis.result });
-              else act(submit);
+              if (fresh && analysis.result) {
+                if (act(submit, { type: "reveal", automatic: analysis.result })) freezeEvidence(interpKey.current, evidenceFrom(analysis.request, analysis.result));
+              } else act(submit);
             }}
             onRetry={() => setAttempt((n) => n + 1)}
             onStartOver={resetInterpretation}
@@ -545,6 +923,16 @@ export function App() {
           ) : (
             <p className="text-sm text-muted-foreground">Locked until you submit your interpretation in step 5.</p>
           )}
+          {interp.phase === "complete" && entry && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="outline" data-testid="report-button-step6" onClick={openReport}>
+                Get your report for this site
+              </Button>
+              {loc.phase !== "complete" && (
+                <span className="text-xs text-muted-foreground">The genome location section will be marked incomplete until you finish step 7.</span>
+              )}
+            </div>
+          )}
         </StepCard>
         <StepCard
           n={7}
@@ -570,8 +958,66 @@ export function App() {
               Finish your footprint interpretation first; then place the site in its genomic context.
             </p>
           )}
+          {unlocked && entry && (
+            <div className="report-cta flex flex-wrap items-center gap-3 rounded-xl border-2 border-primary/40 p-4">
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-lg font-semibold">Finished with this site?</p>
+                <p className="text-sm text-muted-foreground">
+                  Your report covers every read you analysed for this site. Print it as a PDF or download it as a file for your instructor.
+                </p>
+              </div>
+              <Button size="lg" data-testid="report-button-step7" onClick={openReport}>
+                Get your report for this site
+              </Button>
+            </div>
+          )}
         </StepCard>
       </main>
+
+      <footer className="mx-auto max-w-5xl px-4 pb-12 sm:px-6 print:hidden" data-testid="app-footer">
+        <div className="flex flex-col gap-3 border-t pt-4 text-sm sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+          <p className="max-w-md text-muted-foreground">
+            Your work is saved only in this browser, on this device. Nothing is uploaded.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border px-3 text-sm font-medium focus-within:outline-2 focus-within:outline-ring hover:border-primary">
+              Open a saved report
+              <input
+                type="file"
+                accept=".json,application/json"
+                aria-label="Open a saved report (.json)"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void openSavedReport(f);
+                }}
+              />
+            </label>
+            {!confirmClear ? (
+              <Button variant="ghost" size="sm" onClick={() => setConfirmClear(true)}>
+                Clear my work
+              </Button>
+            ) : (
+              <div role="group" aria-label="Confirm clearing your work" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/50 px-2 py-1">
+                <span className="text-xs">Delete your saved answers for every site in this browser?</span>
+                <Button variant="destructive" size="sm" onClick={clearEverything}>
+                  Yes, clear my work
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setConfirmClear(false)}>
+                  Cancel
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+        {savedError && (
+          <Alert variant="destructive" className="mt-3" data-testid="saved-report-error">
+            <AlertTitle>That report could not be opened</AlertTitle>
+            <AlertDescription>{savedError}</AlertDescription>
+          </Alert>
+        )}
+      </footer>
     </div>
   );
 }

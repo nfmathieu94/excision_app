@@ -156,4 +156,14 @@ describe("locationUnlocked (the genome step opens only after the footprint inter
     const done = reduce(revealed("precise_excision", "precise_excision"), { type: "complete" });
     expect(locationUnlocked(done)).toBe(true);
   });
+
+  it("snapshots the app's signature and notes at the reveal (later re-runs cannot change the recorded answer)", () => {
+    const automatic = { call: "deletion_footprint" as CallType, tentativeCall: "deletion_footprint" as CallType, reasons: [], notes: ["Check the peaks."], signature: "100_D_4", events: [] };
+    const s = reduce(submitted(), { type: "reveal", automatic });
+    expect(s.automaticCall).toEqual({ call: "deletion_footprint", tentativeCall: "deletion_footprint", reasons: [], signature: "100_D_4", notes: ["Check the peaks."] });
+    automatic.notes.push("mutated later");
+    expect(s.automaticCall?.notes).toEqual(["Check the peaks."]);
+    // Without them (older states) the snapshot keeps only the call fields.
+    expect(revealed("precise_excision", "precise_excision").automaticCall).toEqual(auto("precise_excision"));
+  });
 });
