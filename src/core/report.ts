@@ -3,7 +3,8 @@
 //
 // Only what the student saw or did goes in: their answers, the app's answers once revealed (never before), the
 // reconciliation and final answer, the read metadata, trims, changed settings, troubleshooting log and the
-// alignment excerpt shown in step 4 (and, optionally, the site's MUSCLE multiple-alignment excerpt, `msa`). No
+// alignment excerpt shown in step 4 (and, optionally, the site's MUSCLE multiple-alignment excerpt, `msa`), and the
+// guided questions the student was shown with their answers (`questions`; optional, absent from older reports). No
 // answer-key data exists in the app, and none is added here.
 // Determinism: `buildReport` writes fields in a fixed order and `reportToJson` re-serialises through the strict
 // schema, so the same report always gives the same bytes. `generatedAt` and the chromatogram images are supplied
@@ -15,7 +16,8 @@ import { visibleAutomaticCall } from "./interpretation";
 import { LOCATION_CATEGORIES } from "./location";
 import { locationDifferences, locationWorkflow, type LocationAnswer } from "./locationAnswer";
 import { APP_NAME } from "./meta";
-import type { ReadWork, SiteWork } from "./persistence";
+import { MAX_ANSWER_CHARS, type ReadWork, type SiteWork } from "./persistence";
+import { CONTENT, isAnswered, PART_IDS, partTitle, QUESTION_ID, questionState, visibleQuestions, type QuestionContent } from "./questions";
 import { CALL_TYPES } from "./presentation";
 import type { IndexEntry, Locus } from "./schema";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "./settings";
@@ -139,6 +141,31 @@ const MsaSchema = z
   })
   .strict();
 
+/** One guided question as the student saw it, with their answer (null = nothing written). `answered` follows the
+ *  app's rule (at least MIN_TEXT_CHARS letters) and is checked against the answer, never trusted. */
+const QuestionItemSchema = z
+  .object({
+    id: z.string().regex(QUESTION_ID).max(100),
+    text: z.string().min(1).max(2000),
+    /** The tool card's tool, for part A questions; else null. */
+    tool: z.string().max(500).nullable(),
+    kind: z.enum(["required", "optional"]),
+    answer: z.string().max(MAX_ANSWER_CHARS).nullable(),
+    answered: z.boolean(),
+  })
+  .strict()
+  .superRefine((q, ctx) => {
+    if (q.answered !== isAnswered(q.answer ?? undefined)) ctx.addIssue({ code: "custom", message: "answered does not match the answer" });
+  });
+
+const QuestionsSchema = z
+  .object({
+    parts: z
+      .array(z.object({ part: z.enum(PART_IDS), title: z.string().min(1).max(200), items: z.array(QuestionItemSchema).max(200) }).strict())
+      .max(PART_IDS.length),
+  })
+  .strict();
+
 export const ReportV1Schema = z
   .object({
     schema: z.literal(REPORT_SCHEMA_ID),
@@ -173,6 +200,7 @@ export const ReportV1Schema = z
     reads: z.array(ReadSchema).max(MAX_REPORT_READS),
     msa: MsaSchema.optional(),
     location: LocationSchema,
+    questions: QuestionsSchema.optional(),
   })
   .strict();
 
@@ -182,6 +210,8 @@ export type ReportSite = ReportV1["site"];
 export type ReportFootprint = ReportRead["footprint"];
 export type ReportLocation = ReportV1["location"];
 export type ReportMsa = NonNullable<ReportV1["msa"]>;
+export type ReportQuestions = NonNullable<ReportV1["questions"]>;
+export type ReportQuestion = ReportQuestions["parts"][number]["items"][number];
 
 export interface ReportMeta {
   /** ISO 8601 timestamp (the UI passes the time the report was generated). */
@@ -309,6 +339,33 @@ function readSection(r: ReadWork, meta: ReportMeta): ReportRead {
   };
 }
 
+/** The questions shown for this site (by part, content order) with the student's answers. Hidden outcome branches
+ *  are left out, exactly as on screen. */
+export function questionsSection(site: SiteWork, content: QuestionContent = CONTENT): ReportQuestions {
+  const shown = visibleQuestions(content, questionState(site));
+  const parts: ReportQuestions["parts"] = [];
+  for (const part of PART_IDS) {
+    const qs = shown.filter((q) => q.part === part);
+    if (qs.length === 0) continue;
+    parts.push({
+      part,
+      title: partTitle(content, part),
+      items: qs.map((q) => {
+        const text = site.answers[q.id]?.trim() ?? "";
+        return {
+          id: q.id,
+          text: q.text,
+          tool: q.toolId ? (content.tools.find((t) => t.id === q.toolId)?.name ?? null) : null,
+          kind: q.kind,
+          answer: text === "" ? null : text,
+          answered: isAnswered(text),
+        };
+      }),
+    });
+  }
+  return { parts };
+}
+
 export function buildReport(site: SiteWork, meta: ReportMeta): ReportV1 {
   const reads = site.reads.map((r) => readSection(r, meta));
   return {
@@ -327,6 +384,7 @@ export function buildReport(site: SiteWork, meta: ReportMeta): ReportV1 {
     reads,
     ...(meta.msa ? { msa: { ...meta.msa, sequences: [...meta.msa.sequences] } } : {}),
     location: locationSection(site),
+    questions: questionsSection(site),
   };
 }
 
