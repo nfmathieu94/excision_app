@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ExpectedAlleles } from "@/core/alleles";
-import { buildMsaInput, MSA_FLANK, type MsaInput, type MsaReadSource } from "@/core/msaInput";
+import { MSA_FLANK, type MsaInput } from "@/core/msaInput";
 import { buildMsaLayout, msaDisplayItems, msaExcerpt, parseAlignedFasta, type MsaCell, type MsaLayout } from "@/core/msaLayout";
 import type { ReportMsa } from "@/core/report";
 import { Button } from "@/components/ui/button";
@@ -18,13 +17,12 @@ const COLLAPSE_MIN = 20;
 interface MsaViewProps {
   entryId: string;
   chrom: string;
-  /** Analysed reads of this site, in the site's saved-read order. */
-  reads: MsaReadSource[];
-  alleles: ExpectedAlleles;
+  /** Expected alleles + this site's analysed reads (saved-read order), cropped (buildMsaInput). */
+  input: MsaInput;
   /** Reads saved for this site whose trace is not open in this session (they are not in the alignment). */
   notOpen: number;
-  /** The finished alignment for the report (null when it failed or is out of date). */
-  onResult: (entryId: string, msa: ReportMsa | null) => void;
+  /** A finished run for the report: the input FASTA it was made from and the result (null when it failed). */
+  onResult: (entryId: string, fasta: string, msa: ReportMsa | null) => void;
 }
 
 type RunState =
@@ -129,8 +127,7 @@ function Grid({ layout, chrom, expanded }: { layout: MsaLayout; chrom: string; e
   );
 }
 
-export function MsaView({ entryId, chrom, reads, alleles, notOpen, onResult }: MsaViewProps) {
-  const input = useMemo<MsaInput>(() => buildMsaInput(reads, alleles), [reads, alleles]);
+export function MsaView({ entryId, chrom, input, notOpen, onResult }: MsaViewProps) {
   const readCount = input.sequences.filter((s) => s.role === "read").length;
   const [run, setRun] = useState<RunState | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -151,7 +148,7 @@ export function MsaView({ entryId, chrom, reads, alleles, notOpen, onResult }: M
           ({ res, layout, pkg }) => {
             if (!alive) return;
             setRun({ fasta, status: "done", layout, version: res.version });
-            onResult(entryId, {
+            onResult(entryId, fasta, {
               tool: "MUSCLE",
               version: res.version,
               package: `biowasm ${pkg}`,
@@ -162,7 +159,7 @@ export function MsaView({ entryId, chrom, reads, alleles, notOpen, onResult }: M
           (e) => {
             if (!alive) return;
             setRun({ fasta, status: "error", error: errorText(e) });
-            onResult(entryId, null);
+            onResult(entryId, fasta, null);
           },
         );
     }, MSA_DEBOUNCE_MS);

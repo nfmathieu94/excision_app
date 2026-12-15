@@ -176,24 +176,45 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 /**
  * Plain-text excerpt for the report: columns around expected_empty's TSD ± flank, one row per sequence (short
  * names; mPing bases in lower case; blank where a read does not reach), a row marking columns where a read differs
- * from the empty site (×), a TSD marker row (^), and which file each read row came from.
+ * from the empty site (×), a TSD marker row (^), and which file each read row came from. Runs of ≥ foldMin
+ * mPing-only columns are folded into "[N mPing bases]" (blank brackets on the other rows), as in the panel.
  */
-export function msaExcerpt(layout: MsaLayout, chrom: string, flank = 30): string {
+export function msaExcerpt(layout: MsaLayout, chrom: string, flank = 30, foldMin = 20): string {
   const t = layout.tsdColumns ?? { start: 0, end: 0 };
   const lo = Math.max(0, t.start - flank);
   const hi = Math.min(layout.columns.length, t.end + flank);
-  const cols = layout.columns.slice(lo, hi);
-  const g = cols.map((c) => c.gpos).filter((x): x is number => x !== null);
+  const items = msaDisplayItems({ ...layout, columns: layout.columns.slice(0, hi) }, foldMin)
+    .flatMap((d): MsaDisplayItem[] => {
+      if (d.kind === "column") return d.index >= lo ? [d] : [];
+      const s = Math.max(d.start, lo);
+      if (s >= d.end) return [];
+      return d.end - s >= foldMin ? [{ kind: "collapsed", start: s, end: d.end }] : Array.from({ length: d.end - s }, (_, k) => ({ kind: "column" as const, index: s + k }));
+    });
+  const g = layout.columns.slice(lo, hi).map((c) => c.gpos).filter((x): x is number => x !== null);
   const pad = Math.max(10, ...layout.rows.map((r) => r.shortName.length + 2));
-  const row = (label: string, cells: string) => `${label.padEnd(pad)}${cells}`;
+  const line = (label: string, cell: (k: number) => string, fold: (n: number, w: number) => string) =>
+    `${label.padEnd(pad)}${items
+      .map((d) => {
+        if (d.kind === "column") return cell(d.index);
+        const n = d.end - d.start;
+        return fold(n, `[${n} mPing bases]`.length);
+      })
+      .join("")}`;
   const lines = [
     `MUSCLE multiple alignment, TSD ± ${flank} columns`,
     g.length ? `${chrom}:${fmt(g[0]!)} … ${chrom}:${fmt(g[g.length - 1]!)}` : chrom,
     ...layout.rows.map((r) =>
-      row(r.shortName, r.cells.slice(lo, hi).map((c) => (c.kind === "uncovered" ? " " : c.element ? c.char.toLowerCase() : c.char.toUpperCase())).join("")),
+      line(
+        r.shortName,
+        (k) => {
+          const c = r.cells[k]!;
+          return c.kind === "uncovered" ? " " : c.element ? c.char.toLowerCase() : c.char.toUpperCase();
+        },
+        (n, w) => (r.role === "expected_inserted" ? `[${n} mPing bases]` : `[${" ".repeat(w - 2)}]`),
+      ),
     ),
-    row("differs", cols.map((c) => (c.readDiffers ? "×" : " ")).join("")),
-    row("TSD", cols.map((c) => (c.tsd ? "^" : " ")).join("")),
+    line("differs", (k) => (layout.columns[k]!.readDiffers ? "×" : " "), (_, w) => " ".repeat(w)),
+    line("TSD", (k) => (layout.columns[k]!.tsd ? "^" : " "), (_, w) => " ".repeat(w)),
     ...layout.rows.filter((r) => r.role === "read" && r.fileName).map((r) => `${r.shortName} = ${r.fileName}`),
   ];
   return lines.join("\n");

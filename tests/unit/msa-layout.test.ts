@@ -119,4 +119,18 @@ describe("msaExcerpt", () => {
       "read1_F = x.ab1",
     ]);
   });
+
+  it("folds long runs of mPing-only columns into one marker of the same width on every row", () => {
+    const text = msaExcerpt(buildMsaLayout({ sequences }, parseAlignedFasta(AFA)), "Chr5", 9, 3);
+    const fold = "[4 mPing bases]";
+    const blank = `[${" ".repeat(fold.length - 2)}]`;
+    expect(text.split("\n").slice(1, 7)).toEqual([
+      "Chr5:101 … Chr5:108",
+      `empty     ACGTAA${blank}---GC`,
+      `mPing+    ACGTAA${fold}TAAGC`,
+      `read1_F    CGTAA${blank}--TGC`,
+      `differs         ${" ".repeat(fold.length)}  ×  `,
+      `TSD          ^^^${" ".repeat(fold.length)}^^^  `,
+    ]);
+  });
 });

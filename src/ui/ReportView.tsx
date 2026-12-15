@@ -22,6 +22,8 @@ interface ReportViewProps {
   missingChromatograms?: number;
   /** Live only: sha256 → the trim ("first-last", 1-based) each chromatogram picture was drawn with. */
   snapshotTrims?: Readonly<Record<string, string>>;
+  /** Live only: the multiple alignment is still being made (the JSON waits for it). */
+  msaPending?: boolean;
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -239,7 +241,7 @@ function ReadBlock({ r, i, n, mode, snapshotTrim }: { r: ReportRead; i: number; 
   );
 }
 
-export function ReportView({ report, mode, onBack, onStudentChange, missingChromatograms = 0, snapshotTrims }: ReportViewProps) {
+export function ReportView({ report, mode, onBack, onStudentChange, missingChromatograms = 0, snapshotTrims, msaPending = false }: ReportViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -259,7 +261,7 @@ export function ReportView({ report, mode, onBack, onStudentChange, missingChrom
         </Button>
         <div className="flex flex-wrap gap-2">
           {mode === "live" && (
-            <Button variant="outline" size="sm" onClick={() => downloadJson(report)}>
+            <Button variant="outline" size="sm" disabled={msaPending} title={msaPending ? "Waiting for the multiple alignment" : undefined} onClick={() => downloadJson(report)}>
               <Download aria-hidden /> Download JSON
             </Button>
           )}
@@ -342,6 +344,11 @@ export function ReportView({ report, mode, onBack, onStudentChange, missingChrom
           )}
           {interpreted.length > 0 && !anyComplete && (
             <p className="rpt-incomplete"><span className="rpt-flag">Incomplete</span> No footprint interpretation for this site was finished.</p>
+          )}
+          {msaPending && (
+            <p className="text-sm text-muted-foreground italic print:hidden" data-testid="report-msa-pending" aria-live="polite">
+              The multiple alignment of your reads is still being made; it will appear here in a moment.
+            </p>
           )}
           {report.msa && (
             <figure className="rpt-figure" data-testid="report-msa-figure">
