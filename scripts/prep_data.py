@@ -190,13 +190,20 @@ def build_regions(gff: Path, fai: Path, sites: dict[str, tuple[str, int, int]]) 
             except ValueError:
                 raise ValueError(f"{gff} line {n}: non-integer start/end") from None
             a = gff_attrs(cols[8])
+
+            def attr(key: str) -> str:
+                if not a.get(key):
+                    raise ValueError(f"{gff} line {n}: {typ} row has no {key} attribute")
+                return a[key]
+
             if typ == "gene":
-                genes[a["ID"]] = (chrom, cols[6], start, end)
+                genes[attr("ID")] = (chrom, cols[6], start, end)
             elif typ == "mRNA":
-                for parent in a["Parent"].split(","):
-                    mrnas.setdefault(parent, []).append((a["ID"], start, end))
+                tid = attr("ID")
+                for parent in attr("Parent").split(","):
+                    mrnas.setdefault(parent, []).append((tid, start, end))
             else:
-                for parent in a.get("Parent", "").split(","):
+                for parent in attr("Parent").split(","):
                     if parent:
                         children.setdefault(parent, []).append((typ, start, end))
     for gid, (chrom, strand, gs, ge) in genes.items():

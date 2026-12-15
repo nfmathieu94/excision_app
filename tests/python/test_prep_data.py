@@ -542,3 +542,20 @@ def test_stale_region_file_is_refused(inputs):
     (out / "public" / "regions" / "Chr99_1-3.json").write_text("{}")
     r = run(d, out)
     assert r.returncode != 0 and "Chr99_1-3.json" in r.stderr
+
+
+@pytest.mark.parametrize("old, new, what", [
+    ("ID=LOC_G1;Name=LOC_G1;Note=expressed%20protein", "Name=LOC_G1;Note=expressed%20protein", "ID"),
+    ("ID=LOC_G1.2;Parent=LOC_G1;Name=LOC_G1.2", "ID=LOC_G1.2;Name=LOC_G1.2", "Parent"),
+    ("ID=LOC_G1.2;Parent=LOC_G1;Name=LOC_G1.2", "Parent=LOC_G1;Name=LOC_G1.2", "ID"),
+    ("ID=G1.1.cds.1;Parent=LOC_G1.1", "ID=G1.1.cds.1", "Parent"),
+])
+def test_gff_missing_id_or_parent_is_a_clean_error_with_line_number(inputs, old, new, what):
+    d, out = inputs
+    gff = d / "genes.gff3"
+    line_no = next(i for i, l in enumerate(gff.read_text().splitlines(), start=1) if old in l)
+    replace_in(gff, old, new)
+    r = run(d, out)
+    assert r.returncode != 0
+    assert f"line {line_no}" in r.stderr and f"no {what}" in r.stderr, r.stderr
+    assert "Traceback" not in r.stderr
