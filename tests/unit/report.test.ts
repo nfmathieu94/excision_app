@@ -99,7 +99,7 @@ const site = (reads: ReadWork[], location?: LocationState, explanation: string |
   let w = emptyWork();
   for (const r of reads) w = upsertRead(w, entryId, r);
   if (location) w = setSiteLocation(w, entryId, location, explanation);
-  return w.sites[entryId] ?? { entryId, reads: [], location: W.initial(), locationExplanation: null };
+  return w.sites[entryId] ?? { entryId, reads: [], location: W.initial(), locationExplanation: null, answers: {} };
 };
 
 describe("buildReport", () => {

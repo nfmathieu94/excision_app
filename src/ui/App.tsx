@@ -17,6 +17,7 @@ import { appLocation, explainLocation, locationWorkflow, type LocationAction, ty
 import {
   browserStorage,
   clearWork,
+  emptySite,
   emptyWork,
   evidenceOf,
   frozenEvidence,
@@ -563,7 +564,7 @@ export function App() {
     if (view.kind !== "report" || !data) return null;
     const e = data.entries.find((x) => x.entryId === view.entryId);
     if (!e) return null;
-    const site: SiteWork = effectiveWork.sites[view.entryId] ?? { entryId: e.entryId, reads: [], location: locationWorkflow.initial(), locationExplanation: null };
+    const site: SiteWork = effectiveWork.sites[view.entryId] ?? emptySite(e.entryId);
     return buildReport(site, {
       generatedAt: view.generatedAt,
       appVersion: __APP_VERSION__,

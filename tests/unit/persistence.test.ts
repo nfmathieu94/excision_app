@@ -15,6 +15,8 @@ import {
   interpretationKey,
   loadWork,
   migrateWork,
+  MIGRATIONS,
+  setSiteAnswer,
   removeSiteWork,
   restoredInterpretations,
   saveWork,
@@ -168,9 +170,9 @@ describe("migration stub", () => {
 
   it("applies registered migrations step by step up to the current version", () => {
     const v0 = { version: 0, name: "Ada" };
-    const r = migrateWork(v0, { 0: (old) => ({ ...emptyWork(), student: { name: String((old as { name: string }).name), section: "" } }) });
+    const r = migrateWork(v0, { ...MIGRATIONS, 0: (old) => ({ version: 1, student: { name: String((old as { name: string }).name), section: "" }, lastEntryId: null, sites: {} }) });
     expect(r).toEqual({ ok: true, value: { ...emptyWork(), student: { name: "Ada", section: "" } }, migrated: true });
-    const back = deserialiseWork(JSON.stringify(v0), { 0: () => emptyWork() });
+    const back = deserialiseWork(JSON.stringify(v0), { ...MIGRATIONS, 0: () => ({ version: 1, student: { name: "", section: "" }, lastEntryId: null, sites: {} }) });
     expect(back.status).toBe("migrated");
   });
 
@@ -305,5 +307,75 @@ describe("storageWarning (the notice shown to the student)", () => {
     expect(storageWarning("ok", "failed")).toMatch(/not letting the app save/); // quota error mid-session
     expect(storageWarning("corrupt", null)).toMatch(/could not be read/);
     expect(storageWarning("corrupt", "failed")).toMatch(/not letting the app save/);
+  });
+});
+
+describe("guided-question answers (version 2)", () => {
+  it("stores answers per site, creating the site record when needed, and round-trips them", () => {
+    let w = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT);
+    w = setSiteAnswer(w, ENTRY, "A-what.abif", "It reads the file.");
+    w = setSiteAnswer(w, "other", "B3-quality", TEXT2);
+    expect(w.sites[ENTRY]!.answers).toEqual({ "B3-quality": TEXT, "A-what.abif": "It reads the file." });
+    expect(w.sites[ENTRY]!.reads).toEqual([]);
+    expect(w.sites.other!.answers).toEqual({ "B3-quality": TEXT2 });
+    // Reads and locations added later keep the answers.
+    w = upsertRead(w, ENTRY, read());
+    w = setSiteLocation(w, ENTRY, locationWorkflow.initial(), null);
+    expect(w.sites[ENTRY]!.answers["B3-quality"]).toBe(TEXT);
+    const back = deserialiseWork(serialiseWork(w));
+    expect(back).toEqual({ work: w, status: "ok" });
+    expect(WORK_VERSION).toBe(2);
+    expect(JSON.parse(serialiseWork(w)).version).toBe(2);
+  });
+
+  it("answers stay editable (overwriting, including clearing)", () => {
+    let w = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT);
+    w = setSiteAnswer(w, ENTRY, "B3-quality", "");
+    expect(w.sites[ENTRY]!.answers["B3-quality"]).toBe("");
+  });
+
+  it("rejects malformed answers in storage (bad id, non-string, too long)", () => {
+    const base = JSON.parse(serialiseWork(setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT)));
+    for (const bad of [{ "<script>": "x" }, { "B3-quality": 5 }, { "B3-quality": "x".repeat(20_001) }]) {
+      base.sites[ENTRY].answers = bad;
+      expect(deserialiseWork(JSON.stringify(base)).status).toBe("corrupt");
+    }
+  });
+
+  it("migrates version-1 work without losing anything: every site gains empty answers", () => {
+    let v2 = upsertRead(emptyWork(), ENTRY, read());
+    const loc = locationWorkflow.reducer(locationWorkflow.initial(), { type: "submit", answer: { category: "intron", geneId: "LOC_Os05g01" }, justification: TEXT });
+    v2 = setSiteLocation(v2, ENTRY, loc, "an explanation");
+    v2 = upsertRead(v2, "other", read({ fileName: "x.ab1" }));
+    v2 = { ...v2, student: { name: "Ada", section: "Lab 2" }, lastEntryId: ENTRY };
+    // The same work as the previous app version stored it (no answers field, version 1).
+    const v1 = JSON.parse(serialiseWork(v2));
+    v1.version = 1;
+    for (const site of Object.values(v1.sites) as Record<string, unknown>[]) delete site.answers;
+    const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify(v1) });
+    const r = loadWork(s);
+    expect(r.status).toBe("migrated");
+    expect(r.work).toEqual(v2);
+    expect(Object.values(r.work.sites).every((x) => JSON.stringify(x.answers) === "{}")).toBe(true);
+    // The next save writes version 2 under the same key (the stored v1 data is merged, not dropped).
+    const saved = saveWorkMerged(s, setSiteAnswer(r.work, ENTRY, "B3-quality", TEXT));
+    expect(saved.status).toBe("saved");
+    const now = JSON.parse(s.data.get(STORAGE_KEY)!);
+    expect(now.version).toBe(2);
+    expect(now.sites[ENTRY].answers["B3-quality"]).toBe(TEXT);
+    expect(now.sites[ENTRY].reads).toHaveLength(1);
+    expect(now.sites.other.reads[0].fileName).toBe("x.ab1");
+  });
+
+  it("the v1 migration leaves damaged payloads to the schema (no crash)", () => {
+    expect(deserialiseWork(JSON.stringify({ version: 1, sites: { x: { reads: "nope" } } })).status).toBe("corrupt");
+    expect(deserialiseWork(JSON.stringify({ version: 1, sites: null })).status).toBe("corrupt");
+    expect(deserialiseWork(JSON.stringify({ version: 1, sites: { x: null } })).status).toBe("corrupt");
+  });
+
+  it("mergeWork keeps answers from both tabs; mine wins for the same question", () => {
+    const stored = setSiteAnswer(setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT2), ENTRY, "B3-trim", TEXT2);
+    const mine = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT);
+    expect(mergeWork(stored, mine).sites[ENTRY]!.answers).toEqual({ "B3-quality": TEXT, "B3-trim": TEXT2 });
   });
 });
