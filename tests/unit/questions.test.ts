@@ -14,6 +14,7 @@ import {
   isAnswered,
   isOutcomeSpecific,
   locationFinalCategory,
+  lookupGeneIds,
   progress,
   questionState,
   unansweredRequired,
@@ -221,5 +222,28 @@ describe("gene lookup links", () => {
 
   it("refuses anything that is not exactly an MSU7 locus id", () => {
     expect(geneLookupLinks(["LOC_Os05g26140&x=1", "javascript:alert(1)", "LOC_Os5g26140", "loc_os05g26140", "LOC_Os05g26140.1", ""])).toEqual([]);
+  });
+});
+
+describe("lookupGeneIds (genes to link after the location answer is submitted)", () => {
+  const gene = (id: string, start: number, end: number) => ({ id, start, end, strand: "+" as const, transcripts: [] });
+  const region = { site: { start: 10_000, end: 10_002 }, genes: [gene("LOC_Os05g26140", 2_000, 3_000), gene("LOC_Os05g26150", 20_000, 21_000)] };
+
+  it("nothing before the reveal", () => {
+    expect(lookupGeneIds(locationWorkflow.initial(), region)).toEqual([]);
+    expect(lookupGeneIds(location("intron", "intron", { revealed: false }), region)).toEqual([]);
+  });
+
+  it("the student's gene, their final gene, the app's genes, then the nearest gene in the region", () => {
+    let s = locationWorkflow.reducer(locationWorkflow.initial(), { type: "submit", answer: { category: "intron", geneId: "LOC_Os05g26150" }, justification: TEXT });
+    s = locationWorkflow.reducer(s, { type: "reveal", app: { ...appLoc("intergenic", null) } });
+    expect(lookupGeneIds(s, region)).toEqual(["LOC_Os05g26150", "LOC_Os05g26140"]);
+    s = locationWorkflow.reducer(s, { type: "reconcile", text: TEXT, final: { category: "intergenic", geneId: null } });
+    expect(lookupGeneIds(s, null)).toEqual(["LOC_Os05g26150"]);
+    const both = locationWorkflow.reducer(
+      locationWorkflow.reducer(locationWorkflow.initial(), { type: "submit", answer: { category: "CDS", geneId: "LOC_Os05g26140" }, justification: TEXT }),
+      { type: "reveal", app: { ...appLoc("CDS"), geneIds: ["LOC_Os05g26140", "LOC_Os05g26130"], nearer: { geneId: "LOC_Os05g26120", distanceBp: 5, direction: "upstream" } } },
+    );
+    expect(lookupGeneIds(both, region)).toEqual(["LOC_Os05g26140", "LOC_Os05g26130", "LOC_Os05g26120"]);
   });
 });

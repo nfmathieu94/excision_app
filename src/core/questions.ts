@@ -16,6 +16,7 @@ import { MIN_TEXT_CHARS, needsReconciliation, type InterpretationState } from ".
 import { LOCATION_CATEGORIES, type LocationCategory } from "./location";
 import { locationWorkflow, type LocationState } from "./locationAnswer";
 import type { SiteWork } from "./persistence";
+import type { Region } from "./schema";
 import { CALL_TYPES } from "./presentation";
 
 // ---- Schema -----------------------------------------------------------------------------------------------------
@@ -191,4 +192,25 @@ export function geneLookupLinks(ids: readonly (string | null | undefined)[]): { 
   const out: { id: string; url: string }[] = [];
   for (const id of ids) if (id && MSU7_LOCUS.test(id) && !out.some((o) => o.id === id)) out.push({ id, url: `${RGAP_ORF}${id}` });
   return out;
+}
+
+/** Bases between the site and a gene (0 if they overlap). */
+const gapTo = (site: { start: number; end: number }, g: { start: number; end: number }) =>
+  site.end < g.start ? g.start - site.end : site.start > g.end ? site.start - g.end : 0;
+
+/**
+ * The genes to offer lookup links for once the location answer has been submitted (and the app's revealed): the
+ * student's gene, their final gene, the app's gene(s) (and a nearer gene it noted), then the nearest gene in the
+ * region shown. Nothing before the reveal. Ids are not validated here; geneLookupLinks does that.
+ */
+export function lookupGeneIds(loc: LocationState, region?: Pick<Region, "site" | "genes"> | null): string[] {
+  const app = locationWorkflow.visibleApp(loc);
+  if (!app) return [];
+  let nearest: { id: string; d: number } | undefined;
+  for (const g of region?.genes ?? []) {
+    const d = gapTo(region!.site, g);
+    if (!nearest || d < nearest.d || (d === nearest.d && g.id < nearest.id)) nearest = { id: g.id, d };
+  }
+  const ids = [loc.answer?.geneId, loc.final?.geneId, ...app.geneIds, app.nearer?.geneId, nearest?.id];
+  return [...new Set(ids.filter((x): x is string => typeof x === "string" && x !== ""))];
 }
