@@ -1,7 +1,7 @@
 # Guided questions — DRAFT for instructor editing
 
 - **Date:** 2026-12-15
-- **Status:** approved by instructor 2026-12-15 (optional questions labelled); not built yet.
+- **Status:** approved by instructor 2026-12-15 (optional questions labelled); built 2026-12-15 (branch `content/guided-questions`; see `docs/progress/2026-12-15-guided-questions.md`).
 - **How to edit:** change wording, delete, add, or move questions. Keep each question's `ID` if you only reword
   it (the app uses IDs to save answers); give new questions a new ID. Notes in *italics* are for you, not students.
 
