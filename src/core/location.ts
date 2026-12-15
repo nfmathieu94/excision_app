@@ -78,18 +78,10 @@ export function siteLocation(region: Pick<Region, "genes">, site: { start: numbe
 
   let best: { bin: number; upstream: boolean; distance: number; geneId: string } | undefined;
   for (const g of region.genes) {
-    let distance: number;
-    let upstream: boolean;
-    if (site.end < g.start) {
-      distance = g.start - site.end;
-      upstream = g.strand === "+";
-    } else if (site.start > g.end) {
-      distance = site.start - g.end;
-      upstream = g.strand === "-";
-    } else {
-      continue; // inside the gene span but on no feature (not seen in MSU7); not a flanking candidate
-    }
-    const bin = Math.ceil(distance / 1000);
+    const f = flank(g, site);
+    if (!f) continue; // inside the gene span but on no feature (not seen in MSU7); not a flanking candidate
+    const { distance, upstream } = f;
+    const bin = flankBin(distance);
     if (bin > 5) continue;
     const c = { bin, upstream, distance, geneId: g.id };
     if (!best || better(c, best)) best = c;
@@ -102,6 +94,20 @@ export function siteLocation(region: Pick<Region, "genes">, site: { start: numbe
     overlapping,
   };
 }
+
+/** Where a site lies beside a gene it does not overlap: bases between them, and whether the site is on the
+ *  gene's 5' side (upstream: before gene.start on +, after gene.end on −). null if the site is within the gene span. */
+export function flank(
+  g: { start: number; end: number; strand: "+" | "-" },
+  site: { start: number; end: number },
+): { distance: number; upstream: boolean } | null {
+  if (site.end < g.start) return { distance: g.start - site.end, upstream: g.strand === "+" };
+  if (site.start > g.end) return { distance: site.start - g.end, upstream: g.strand === "-" };
+  return null;
+}
+
+/** 1-kb band of a flanking distance (1 = 1..1000 bp). */
+export const flankBin = (distance: number): number => Math.ceil(distance / 1000);
 
 function better(
   a: { bin: number; upstream: boolean; distance: number; geneId: string },

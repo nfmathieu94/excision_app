@@ -14,6 +14,9 @@ import {
   type LocationAnswer,
 } from "@/core/locationAnswer";
 import { siteLocation } from "@/core/location";
+import { appLocation } from "@/core/locationAnswer";
+import { readFileSync } from "node:fs";
+import { RegionSchema } from "@/core/schema";
 import type { Region, RegionGene, Transcript } from "@/core/schema";
 
 const TEXT = "The marker sits left of the gene arrow start.";
@@ -23,6 +26,7 @@ const app = (category: AppLocation["category"], geneId: string | null, geneIds: 
   geneIds,
   transcriptId: null,
   distanceBp: null,
+  nearer: null,
 });
 
 describe("generic record-then-reveal reducer", () => {
@@ -100,7 +104,7 @@ describe("location answers", () => {
 
   it("toAppLocation is JSON-friendly (no undefined fields)", () => {
     const a = toAppLocation({ category: "intergenic", overlapping: [] });
-    expect(a).toEqual({ category: "intergenic", geneId: null, geneIds: [], transcriptId: null, distanceBp: null });
+    expect(a).toEqual({ category: "intergenic", geneId: null, geneIds: [], transcriptId: null, distanceBp: null, nearer: null });
   });
 
   it("a site inside two genes: either gene counts as matching", () => {
@@ -210,6 +214,56 @@ describe("explainLocation", () => {
     const empty = { ...R(5000), genes: [] };
     expect(explainLocation(toAppLocation(siteLocation(empty, empty.site)), empty)).toBe(
       "The site at Chr2:5,000 is more than 5 kb from every gene, so it lies between genes (intergenic). There are no genes in the window shown.",
+    );
+  });
+});
+
+// Nearest-gene fairness: the pipeline prefers an upstream gene over a nearer downstream one in the same 1-kb band.
+const realRegion = (stem: string) => RegionSchema.parse(JSON.parse(readFileSync(`public/data/regions/${stem}.json`, "utf8")));
+
+describe("nearest-gene fairness (real regions)", () => {
+  it("Chr12:21138289: upstream gene 745 bp away is reported; the gene 110 bp downstream also counts", () => {
+    const r = realRegion("Chr12_21138289-21138291");
+    const a = appLocation(r);
+    expect(a.category).toBe("1kb_upstream");
+    expect(a.geneId).toBe("LOC_Os12g34802");
+    expect(a.geneIds).toEqual(["LOC_Os12g34802", "LOC_Os12g34796"]);
+    expect(a.nearer).toEqual({ geneId: "LOC_Os12g34796", distanceBp: 110, direction: "downstream" });
+    expect(locationDifferences({ category: "1kb_upstream", geneId: "LOC_Os12g34796" }, a).gene).toBe(false);
+    expect(locationDifferences({ category: "1kb_upstream", geneId: "LOC_Os12g34802" }, a).gene).toBe(false);
+    expect(explainLocation(a, r)).toBe(
+      "The site at Chr12:21,138,289–21,138,291 lies 745 bp before the start of LOC_Os12g34802, which points right (+ strand), so it is within 1 kb upstream. " +
+        "It is also 110 bp downstream of LOC_Os12g34796; when a site is near two genes, the pipeline reports the upstream one, so either gene counts as the nearest gene.",
+    );
+  });
+
+  it("Chr11:4179066: − strand genes on both sides; the nearer downstream gene also counts, the 5+ kb gene does not", () => {
+    const r = realRegion("Chr11_4179066-4179068");
+    const a = appLocation(r);
+    expect(a.category).toBe("4kb_upstream");
+    expect(a.geneId).toBe("LOC_Os11g08020");
+    expect(a.geneIds).toEqual(["LOC_Os11g08020", "LOC_Os11g08040"]);
+    expect(a.nearer).toEqual({ geneId: "LOC_Os11g08040", distanceBp: 3541, direction: "downstream" });
+    expect(locationDifferences({ category: "4kb_upstream", geneId: "LOC_Os11g08050" }, a).gene).toBe(true);
+    expect(explainLocation(a, r)).toBe(
+      "The site at Chr11:4,179,066–4,179,068 lies 3,900 bp to the right of LOC_Os11g08020, which points left (− strand): its start is on the right, so the site is 3–4 kb upstream. " +
+        "It is also 3,541 bp downstream of LOC_Os11g08040; when a site is near two genes, the pipeline reports the upstream one, so either gene counts as the nearest gene.",
+    );
+  });
+
+  it("a second gene with the identical category counts and is named", () => {
+    // Site 30,000: LOC_A (+) starts 500 bp to the right (upstream of A); LOC_B (−) ends 800 bp to the left (upstream of B).
+    const A: RegionGene = { id: "LOC_A", strand: "+", start: 30500, end: 31000, transcripts: [tx("LOC_A.1", { exons: [[30500, 31000]] })] };
+    const B: RegionGene = { id: "LOC_B", strand: "-", start: 28000, end: 29200, transcripts: [tx("LOC_B.1", { exons: [[28000, 29200]] })] };
+    const r = { ...R(30000), genes: [B, A] };
+    const a = appLocation(r);
+    expect(a.category).toBe("1kb_upstream");
+    expect(a.geneId).toBe("LOC_A");
+    expect(a.geneIds).toEqual(["LOC_A", "LOC_B"]);
+    expect(a.nearer).toBeNull();
+    expect(explainLocation(a, r)).toBe(
+      "The site at Chr2:30,000 lies 500 bp before the start of LOC_A, which points right (+ strand), so it is within 1 kb upstream. " +
+        "It is also within 1 kb upstream of LOC_B (800 bp away), so either gene counts as the nearest gene.",
     );
   });
 });

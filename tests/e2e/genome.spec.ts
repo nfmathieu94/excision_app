@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { siteLocation } from "../../src/core/location";
-import { describeLocationAnswer, explainLocation, LOCATION_KINDS, toAppLocation, type LocationKind } from "../../src/core/locationAnswer";
+import { appLocation, describeLocationAnswer, explainLocation, LOCATION_KINDS, type LocationKind } from "../../src/core/locationAnswer";
 import { RegionSchema, type Region } from "../../src/core/schema";
 
 // Two sites from the demos: a + strand gene (demo-3) and a − strand gene (demo-1).
@@ -11,7 +10,7 @@ const MINUS = { pop: "Pop3", line: "B_138", site: /Chr5:15213006/, file: "Chr5_1
 const regionOf = (file: string): Region => RegionSchema.parse(JSON.parse(readFileSync(`public/data/regions/${file}`, "utf8")));
 function expectedFor(file: string) {
   const region = regionOf(file);
-  const app = toAppLocation(siteLocation(region, region.site));
+  const app = appLocation(region);
   return { region, app, explanation: explainLocation(app, region), described: describeLocationAnswer(app) };
 }
 

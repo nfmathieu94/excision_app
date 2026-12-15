@@ -5,8 +5,11 @@
 // compared one to one: they agree when both the category (including the 1-kb distance band) and the nearest gene
 // match. "Between genes" has no gene (null). If the site lies in the winning feature type of more than one gene
 // (e.g. an intron of two overlapping genes), any of those genes counts as the matching gene.
+// Flanking sites: the pipeline's rule (location.ts) prefers an upstream gene over a nearer downstream gene in the
+// same 1-kb band, so a student who names the truly nearest gene is not wrong: the accepted genes are the reported
+// gene, every gene giving the identical category (band + direction), and the nearest gene.
 import { formatBp } from "./genomeLayout";
-import type { LocationCategory, SiteLocation } from "./location";
+import { flank, flankBin, siteLocation, type LocationCategory, type SiteLocation } from "./location";
 import { recordReveal } from "./recordReveal";
 import type { Region } from "./schema";
 
@@ -25,12 +28,40 @@ export interface AppLocation {
   geneIds: string[];
   transcriptId: string | null;
   distanceBp: number | null;
+  /** Flanking only: a gene nearer than the reported one (same band, other direction), else null. */
+  nearer: { geneId: string; distanceBp: number; direction: "upstream" | "downstream" } | null;
 }
 
-export function toAppLocation(loc: SiteLocation): AppLocation {
+/** JSON-friendly app location. Pass the region to also accept equivalent genes for flanking sites. */
+export function toAppLocation(loc: SiteLocation, region?: Pick<Region, "site" | "genes">): AppLocation {
   const tied = loc.overlapping.filter((o) => o.type === loc.category).map((o) => o.geneId);
-  const geneIds = loc.geneId ? [...new Set([loc.geneId, ...[...tied].sort()])] : [];
-  return { category: loc.category, geneId: loc.geneId ?? null, geneIds, transcriptId: loc.transcriptId ?? null, distanceBp: loc.distanceBp ?? null };
+  let nearer: AppLocation["nearer"] = null;
+  if (region && loc.geneId && loc.distanceBp !== undefined) {
+    const kind = splitCategory(loc.category);
+    let nearest: { id: string; distance: number; upstream: boolean } | undefined;
+    for (const g of region.genes) {
+      const f = flank(g, region.site);
+      if (!f) continue;
+      if (flankBin(f.distance) === kind.band && f.upstream === (kind.kind === "upstream")) tied.push(g.id);
+      if (!nearest || f.distance < nearest.distance || (f.distance === nearest.distance && g.id < nearest.id)) nearest = { id: g.id, ...f };
+    }
+    if (nearest && nearest.id !== loc.geneId && nearest.distance < loc.distanceBp && !tied.includes(nearest.id))
+      nearer = { geneId: nearest.id, distanceBp: nearest.distance, direction: nearest.upstream ? "upstream" : "downstream" };
+  }
+  const geneIds = loc.geneId ? [...new Set([loc.geneId, ...[...tied].sort(), ...(nearer ? [nearer.geneId] : [])])] : [];
+  return {
+    category: loc.category,
+    geneId: loc.geneId ?? null,
+    geneIds,
+    transcriptId: loc.transcriptId ?? null,
+    distanceBp: loc.distanceBp ?? null,
+    nearer,
+  };
+}
+
+/** The app's location for a region's site (computed only when the student submits). */
+export function appLocation(region: Pick<Region, "site" | "genes">): AppLocation {
+  return toAppLocation(siteLocation(region, region.site), region);
 }
 
 export function locationDifferences(student: LocationAnswer, app: Pick<AppLocation, "category" | "geneId" | "geneIds">): { category: boolean; gene: boolean } {
@@ -135,13 +166,25 @@ export function explainLocation(app: AppLocation, region: Pick<Region, "chrom" |
     const d = formatBp(app.distanceBp ?? gap(site, gene));
     const b = bandPhrase(band).replace(" away", "");
     const before = site.end < gene.start;
-    if (gene.strand === "+")
-      return before
-        ? `${here} lies ${d} bp before the start of ${gene.id}, which ${POINTS["+"]}, so it is ${b} ${kind}.`
-        : `${here} lies ${d} bp after the end of ${gene.id}, which ${POINTS["+"]}, so it is ${b} ${kind}.`;
-    return before
-      ? `${here} lies ${d} bp to the left of ${gene.id}, which ${POINTS["-"]}: its end is on the left, so the site is ${b} ${kind}.`
-      : `${here} lies ${d} bp to the right of ${gene.id}, which ${POINTS["-"]}: its start is on the right, so the site is ${b} ${kind}.`;
+    const main =
+      gene.strand === "+"
+        ? before
+          ? `${here} lies ${d} bp before the start of ${gene.id}, which ${POINTS["+"]}, so it is ${b} ${kind}.`
+          : `${here} lies ${d} bp after the end of ${gene.id}, which ${POINTS["+"]}, so it is ${b} ${kind}.`
+        : before
+          ? `${here} lies ${d} bp to the left of ${gene.id}, which ${POINTS["-"]}: its end is on the left, so the site is ${b} ${kind}.`
+          : `${here} lies ${d} bp to the right of ${gene.id}, which ${POINTS["-"]}: its start is on the right, so the site is ${b} ${kind}.`;
+    const extra: string[] = [];
+    for (const id of app.geneIds) {
+      if (id === gene.id || id === app.nearer?.geneId) continue;
+      const g = region.genes.find((x) => x.id === id);
+      if (g) extra.push(`It is also ${b} ${kind} of ${id} (${formatBp(gap(site, g))} bp away), so either gene counts as the nearest gene.`);
+    }
+    if (app.nearer)
+      extra.push(
+        `It is also ${formatBp(app.nearer.distanceBp)} bp ${app.nearer.direction} of ${app.nearer.geneId}; when a site is near two genes, the pipeline reports the upstream one, so either gene counts as the nearest gene.`,
+      );
+    return [main, ...extra].join(" ");
   }
 
   const base = `${here} is more than 5 kb from every gene, so it lies between genes (intergenic).`;

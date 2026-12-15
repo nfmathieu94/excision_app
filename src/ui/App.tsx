@@ -12,8 +12,7 @@ import {
   type InterpretationAction,
   type InterpretationState,
 } from "@/core/interpretation";
-import { siteLocation } from "@/core/location";
-import { locationWorkflow, toAppLocation, type LocationAction, type LocationAnswer, type LocationState } from "@/core/locationAnswer";
+import { appLocation, locationWorkflow, type LocationAction, type LocationAnswer, type LocationState } from "@/core/locationAnswer";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "@/core/settings";
 import { mottTrim } from "@/core/trim";
 import type { Demo, Region } from "@/core/schema";
@@ -134,7 +133,7 @@ export function App() {
   const submitLocation = (answer: LocationAnswer, justification: string) => {
     if (!region) return;
     // The app's location is computed only now, after the student has committed.
-    actLocation({ type: "submit", answer, justification }, { type: "reveal", app: toAppLocation(siteLocation(region, region.site)) });
+    actLocation({ type: "submit", answer, justification }, { type: "reveal", app: appLocation(region) });
   };
   const loc = locCurrent.state;
   const locationStatus =
