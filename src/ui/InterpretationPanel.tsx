@@ -10,7 +10,7 @@ import { CallChoice } from "./CallChoice";
 
 const letters = (s: string) => s.replace(/\s/g, "").length;
 
-/** Step 6: the student's own call and justification, before anything automatic is shown. */
+/** Step 5: the student's own call and justification, before anything automatic is shown. */
 export function InterpretationPanel(props: {
   state: InterpretationState;
   ready: boolean;
@@ -42,7 +42,7 @@ export function InterpretationPanel(props: {
             <AlertTitle>The automatic analysis could not finish</AlertTitle>
             <AlertDescription>
               <p>{props.analysisError}</p>
-              <p>Your call is saved. Try again, or start over (for example after resetting the advanced settings in step 5).</p>
+              <p>Your call is saved. Try again, or start over (for example after resetting the advanced settings in step 4).</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={props.onRetry}>
                   Try again

@@ -123,7 +123,7 @@ function LocationFields(props: { draft: Draft; onChange: (d: Draft) => void; gen
   );
 }
 
-/** Step 2 (answers are locked once revealed; a new site starts afresh): the genome view and the student's location answer, then the app's location and reconciliation. */
+/** Step 7, the last (answers are locked once revealed; a new site starts afresh): the genome view and the student's location answer, then the app's location and reconciliation. */
 export function LocationStep(props: {
   /** The site; drafts and focus belong to one site. */
   entryId: string;

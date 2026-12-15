@@ -112,7 +112,7 @@ export function LocusPicker({ entries, selection, onChange, entry, locus, locusE
           </div>
           <div>
             <dt className="eyebrow">Where in the genome</dt>
-            <dd>Where is this site relative to genes? You'll find out in the genome view (step 2).</dd>
+            <dd>Where is this site relative to genes? You'll find out in the last step, once you have finished your footprint interpretation.</dd>
           </div>
           <div className="sm:col-span-2">
             <dt className="eyebrow">Site type</dt>
