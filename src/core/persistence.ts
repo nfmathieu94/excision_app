@@ -216,6 +216,71 @@ export function siteFootprintComplete(site: SiteWork | undefined): boolean {
   return site?.reads.some((r) => r.interpretation.phase === "complete") ?? false;
 }
 
+// ---- Frozen evidence ------------------------------------------------------------------------------------------
+
+/** What the footprint call was made on. Frozen at the reveal: later changes show in the app, not in the report. */
+export type ReadEvidence = Pick<ReadWork, "trim" | "settings" | "alignmentExcerpt" | "orientation" | "orientationChosenBy">;
+
+const isRevealed = (phase: string) => phase === "revealed" || phase === "complete";
+
+export function evidenceOf(r: ReadEvidence): ReadEvidence {
+  return { trim: { ...r.trim }, settings: r.settings, alignmentExcerpt: r.alignmentExcerpt, orientation: r.orientation, orientationChosenBy: r.orientationChosenBy };
+}
+
+/** The read with its evidence replaced by the frozen evidence once its interpretation has been revealed. */
+export function withFrozenEvidence(read: ReadWork, frozen: ReadEvidence | undefined): ReadWork {
+  return frozen && isRevealed(read.interpretation.phase) ? { ...read, ...evidenceOf(frozen) } : read;
+}
+
+/** Frozen evidence of every revealed read in saved work (key: interpretationKey). */
+export function frozenEvidence(w: SavedWork): Map<string, ReadEvidence> {
+  const m = new Map<string, ReadEvidence>();
+  for (const site of Object.values(w.sites))
+    for (const r of site.reads) if (isRevealed(r.interpretation.phase)) m.set(interpretationKey(site.entryId, r.sha256), evidenceOf(r));
+  return m;
+}
+
+// ---- Merging (two tabs) ---------------------------------------------------------------------------------------
+
+const PHASE_RANK = { evidence: 0, submitted: 1, revealed: 2, complete: 3 } as const;
+type Progress = { phase: keyof typeof PHASE_RANK; log: unknown[] };
+
+/** True when `a` is further along than `b`: later phase, or the same phase with more recorded actions. Ties → false. */
+export function isFurther(a: Progress, b: Progress): boolean {
+  const d = PHASE_RANK[a.phase] - PHASE_RANK[b.phase];
+  return d !== 0 ? d > 0 : a.log.length > b.log.length;
+}
+
+/**
+ * Merge work saved by another tab (`stored`) with this tab's (`mine`). Per read (SHA-256) and per site location the
+ * further state wins (see isFurther; ties keep mine), with its whole record, so a revealed or finished answer is never
+ * downgraded by a tab that was still before the reveal. Sites and reads only one side has are kept. Student,
+ * last site and read order come from mine. Advisory only: this is client-side data the student controls.
+ */
+export function mergeWork(stored: SavedWork, mine: SavedWork): SavedWork {
+  const sites: Record<string, SiteWork> = { ...stored.sites };
+  for (const [id, m] of Object.entries(mine.sites)) {
+    const o = stored.sites[id];
+    if (!o) {
+      sites[id] = m;
+      continue;
+    }
+    const reads = m.reads.map((r) => {
+      const other = o.reads.find((x) => x.sha256 === r.sha256);
+      return other && isFurther(other.interpretation, r.interpretation) ? other : r;
+    });
+    for (const r of o.reads) if (!reads.some((x) => x.sha256 === r.sha256)) reads.push(r);
+    const theirs = isFurther(o.location, m.location);
+    sites[id] = {
+      entryId: id,
+      reads,
+      location: theirs ? o.location : m.location,
+      locationExplanation: theirs ? o.locationExplanation : m.locationExplanation,
+    };
+  }
+  return { version: WORK_VERSION, student: mine.student, lastEntryId: mine.lastEntryId ?? stored.lastEntryId, sites };
+}
+
 // ---- Versioning ---------------------------------------------------------------------------------------------
 
 export type Migration = (old: unknown) => unknown;
@@ -317,3 +382,35 @@ export function clearWork(storage: StorageAdapter | null): boolean {
   }
 }
 
+
+export type SaveResult = { status: "saved" | "failed" | "blocked"; work: SavedWork };
+
+/**
+ * Save after merging with what is in storage now (another tab may have saved since). Damaged data is replaced;
+ * work from a newer app version is never overwritten ("blocked"); write errors (blocked storage, quota) → "failed".
+ * `work` is what was (or would have been) written.
+ */
+export function saveWorkMerged(storage: StorageAdapter | null, w: SavedWork): SaveResult {
+  if (!storage) return { status: "failed", work: w };
+  let text: string | null;
+  try {
+    text = storage.getItem(STORAGE_KEY);
+  } catch {
+    return { status: "failed", work: w };
+  }
+  const current = deserialiseWork(text);
+  if (current.status === "unsupported") return { status: "blocked", work: w };
+  const merged = current.status === "ok" || current.status === "migrated" ? mergeWork(current.work, w) : w;
+  return { status: saveWork(storage, merged) ? "saved" : "failed", work: merged };
+}
+
+/** The notice shown when work is not being saved (null when saving works). A later save problem overrides. */
+export function storageWarning(initial: LoadStatus, problem: "failed" | "blocked" | null): string | null {
+  if (problem === "blocked" || (problem === null && initial === "unsupported"))
+    return "Your saved work was made by a newer version of the app. Reload the page to update; until then your work here is not saved.";
+  if (problem === "failed" || initial === "unavailable")
+    return "This browser is not letting the app save your work (for example a private window, or storage is full or blocked). Your answers will be lost when you close the page, so download your report first.";
+  if (initial === "corrupt")
+    return "Your saved work in this browser could not be read (it may be damaged), so the app started afresh. A copy of the old data was kept in the browser.";
+  return null;
+}

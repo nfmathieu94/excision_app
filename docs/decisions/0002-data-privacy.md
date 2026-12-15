@@ -45,6 +45,18 @@
 - Reports (`src/core/report.ts`) contain only what the student saw or did: the app's answers appear only after
   their reveal (`parseReport` rejects a file with an app answer on an unrevealed section). Reports from demo traces
   are marked `example: true` and "Example — not your data".
+- Evidence is frozen at the reveal (2026-12-15 review): the trim, settings, orientation and alignment excerpt a
+  footprint call was made on are kept as they were at the reveal; later changes show in the app ("current analysis")
+  but not in the report. Reopening a saved read restores its trim, settings, troubleshooting log and chosen strand.
+- Two tabs: every save re-reads storage and merges (`mergeWork`): per read and per site location the furthest state
+  wins (phase, then number of recorded actions), so a revealed or finished answer is never downgraded; a `storage`
+  event listener takes in the other tab's further answers. Work from a newer app version is never overwritten.
+- **Integrity is advisory.** This is client-side data the student controls: "Clear my work", a private window, a
+  new browser or editing storage all allow a fresh start, and a report JSON can be hand-edited (the schema rejects
+  inconsistent files, e.g. a stored agreement that contradicts the calls, but cannot prove authorship). The
+  lock-after-reveal is a teaching aid, not an exam control.
+- Re-opening a saved report is read-only: it never touches the live work or storage. Files over 5 MB are refused
+  before reading; reports hold at most 50 reads.
 
 ## Guard
 - `tests/unit/public-data.test.ts` fails if `public/data` contains signatures, call statuses, student names or

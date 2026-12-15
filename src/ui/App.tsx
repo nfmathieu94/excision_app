@@ -18,10 +18,18 @@ import {
   browserStorage,
   clearWork,
   emptyWork,
+  evidenceOf,
+  frozenEvidence,
   interpretationKey,
+  isFurther,
   loadWork,
+  mergeWork,
   restoredInterpretations,
-  saveWork,
+  saveWorkMerged,
+  STORAGE_KEY,
+  storageWarning,
+  withFrozenEvidence,
+  type ReadEvidence,
   setSiteLocation,
   siteFootprintComplete,
   upsertRead,
@@ -30,7 +38,7 @@ import {
   type SiteWork,
   type ToolLogEntry,
 } from "@/core/persistence";
-import { alignmentExcerpt, buildReport, parseReport, siteInfo, type ReportV1 } from "@/core/report";
+import { alignmentExcerpt, buildReport, MAX_REPORT_FILE_BYTES, parseReport, siteInfo, type ReportV1 } from "@/core/report";
 import { CALL_INFO } from "@/core/presentation";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "@/core/settings";
 import { mottTrim } from "@/core/trim";
@@ -77,6 +85,17 @@ type View = { kind: "workflow" } | { kind: "report"; entryId: string; generatedA
 
 const isEmptyWork = (w: SavedWork) => Object.keys(w.sites).length === 0 && !w.student.name && !w.student.section && w.lastEntryId === null;
 
+/** The evidence a footprint call is made on, from the analysis request and its result (frozen at the reveal). */
+function evidenceFrom(req: AnalysisRequest, r: CallResult): ReadEvidence {
+  return {
+    trim: req.trim ?? r.trim,
+    settings: req.settings ?? DEFAULT_SETTINGS,
+    alignmentExcerpt: alignmentExcerpt(r, req.locus.chrom),
+    orientation: req.forceOrientation ?? r.best?.orientation ?? null,
+    orientationChosenBy: req.forceOrientation ? "student" : "app",
+  };
+}
+
 /** A read's status in plain words, for the list of reads saved for a site. */
 function readStatus(r: ReadWork): string {
   const s = r.interpretation;
@@ -102,9 +121,15 @@ export function App() {
   const [initial] = useState(() => loadWork(storage));
   const [work, setWork] = useState<SavedWork>(initial.work);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
-  /** Work saved by a newer app version is never overwritten until the student clears it. */
-  const saveBlocked = useRef(initial.status === "unsupported");
+  /** The last save's problem (null = saved): "blocked" = newer-version data in storage, "failed" = write error. */
+  const [saveProblem, setSaveProblem] = useState<"failed" | "blocked" | null>(null);
+  const lastSaveProblem = useRef<"failed" | "blocked" | null>(null);
+  /** Evidence frozen at each read's reveal (key entryId|sha256); the report shows it, not later changes. */
+  const [frozen, setFrozen] = useState<ReadonlyMap<string, ReadEvidence>>(() => frozenEvidence(initial.work));
+  const freezeEvidence = (key: string | null, ev: ReadEvidence) => {
+    if (key === null) return;
+    setFrozen((m) => (m.has(key) ? m : new Map(m).set(key, ev)));
+  };
 
   const [data, setData] = useState<AppData | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -193,16 +218,19 @@ export function App() {
     });
   };
   // Location actions come only from event handlers (no async callbacks), so the render's state is current.
-  const actLocation = (...actions: LocationAction[]) => {
-    if (!entry) return;
+  /** Apply location actions atomically; false (and the message shown) when the workflow refuses them. */
+  const actLocation = (...actions: LocationAction[]): boolean => {
+    if (!entry) return false;
     const id = entry.entryId;
     try {
       const state = actions.reduce(locationWorkflow.reducer, locCurrent.state);
       setLocByEntry((m) => new Map(m).set(id, { state, error: null }));
+      return true;
     } catch (e) {
       if (!(e instanceof InterpretationError)) throw e;
       const error = e.message;
       setLocByEntry((m) => new Map(m).set(id, { ...locCurrent, error }));
+      return false;
     }
   };
   const submitLocation = (answer: LocationAnswer, justification: string) => {
@@ -210,8 +238,9 @@ export function App() {
     // The app's location is computed only now, after the student has committed.
     const app = appLocation(region);
     const id = entry?.entryId;
-    if (id) setLocExplanations((m) => new Map(m).set(id, explainLocation(app, region)));
-    actLocation({ type: "submit", answer, justification }, { type: "reveal", app });
+    // The explanation is kept only once the workflow has accepted the answer.
+    if (actLocation({ type: "submit", answer, justification }, { type: "reveal", app }) && id)
+      setLocExplanations((m) => new Map(m).set(id, explainLocation(app, region)));
   };
   const loc = locCurrent.state;
   const locationStatus =
@@ -328,7 +357,10 @@ export function App() {
           setAnalysis({ request, attempt, result });
           // A submitted call waiting for its analysis is revealed as soon as the analysis arrives.
           const s = interpRef.current;
-          if (s.phase === "submitted") setInterp(interpretationReducer(s, { type: "reveal", automatic: result }));
+          if (s.phase === "submitted") {
+            freezeEvidence(interpKey.current, evidenceFrom(request, result));
+            setInterp(interpretationReducer(s, { type: "reveal", automatic: result }));
+          }
         },
         (e) => latest.current === mine && setAnalysis({ request, attempt, error: errorText(e) }),
       );
@@ -346,9 +378,7 @@ export function App() {
   const excerpt = useMemo(() => (result && locus ? alignmentExcerpt(result, locus.chrom) : null), [result, locus]);
   const currentRead = useMemo<{ entryId: string; read: ReadWork } | null>(() => {
     if (!file || !entry || !result) return null;
-    return {
-      entryId: entry.entryId,
-      read: {
+    const read: ReadWork = {
         sha256: file.info.sha256,
         fileName: file.info.fileName,
         sampleName: file.info.sampleName,
@@ -361,9 +391,10 @@ export function App() {
         toolLog,
         alignmentExcerpt: excerpt,
         interpretation: interp,
-      },
     };
-  }, [file, entry, result, forceOrientation, trim, settings, toolLog, excerpt, interp]);
+    // After the reveal the saved evidence stays as it was when the call was made.
+    return { entryId: entry.entryId, read: withFrozenEvidence(read, frozen.get(interpretationKey(entry.entryId, file.info.sha256))) };
+  }, [file, entry, result, forceOrientation, trim, settings, toolLog, excerpt, interp, frozen]);
   useEffect(() => {
     currentReadRef.current = currentRead;
     snapshotSource.current = file ? { sha256: file.info.sha256, trace: file.trace, trim, highlight } : null;
@@ -375,11 +406,66 @@ export function App() {
     for (const [id, l] of locByEntry) w = setSiteLocation(w, id, l.state, locExplanations.get(id) ?? null);
     return { ...w, lastEntryId: selection.entryId ?? w.lastEntryId };
   }, [work, currentRead, locByEntry, locExplanations, selection.entryId]);
+  const effectiveWorkRef = useRef(effectiveWork);
   useEffect(() => {
-    if (saveBlocked.current) return;
-    const ok = isEmptyWork(effectiveWork) ? clearWork(storage) : saveWork(storage, effectiveWork);
-    if (!ok) void Promise.resolve().then(() => setSaveFailed(true));
+    effectiveWorkRef.current = effectiveWork;
+    // Nothing to keep (a fresh start, or just cleared): write nothing, so another tab's work is never wiped.
+    if (isEmptyWork(effectiveWork)) return;
+    // Merge with what another tab may have saved since: the furthest state of each answer wins.
+    const { status } = saveWorkMerged(storage, effectiveWork);
+    const problem = status === "saved" ? null : status;
+    if (problem === lastSaveProblem.current) return;
+    lastSaveProblem.current = problem;
+    void Promise.resolve().then(() => {
+      setSaveProblem(problem);
+      if (problem) setNoticeDismissed(false);
+    });
   }, [effectiveWork]);
+
+  // Another tab saved: take in every answer that is further along there (a revealed answer is never downgraded).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== STORAGE_KEY) return;
+      const incoming = loadWork(storage);
+      if (incoming.status !== "ok" && incoming.status !== "migrated") return;
+      const w = incoming.work;
+      setWork((cur) => mergeWork(w, cur));
+      setFrozen((m) => {
+        const add = [...frozenEvidence(w)].filter(([k]) => !m.has(k));
+        return add.length ? new Map([...m, ...add]) : m;
+      });
+      for (const site of Object.values(w.sites)) {
+        for (const r of site.reads) {
+          const key = interpretationKey(site.entryId, r.sha256);
+          if (key === interpKey.current) {
+            if (isFurther(r.interpretation, interpRef.current)) {
+              interpRef.current = r.interpretation;
+              setInterpState(r.interpretation);
+            }
+          } else {
+            const saved = savedInterps.current.get(key);
+            if (!saved || isFurther(r.interpretation, saved)) savedInterps.current.set(key, r.interpretation);
+          }
+        }
+      }
+      const wins = Object.values(w.sites).filter((x) => x.location.phase !== "evidence");
+      setLocByEntry((m) => {
+        let n = m;
+        for (const x of wins) {
+          const cur = m.get(x.entryId);
+          if (!cur || isFurther(x.location, cur.state)) n = new Map(n).set(x.entryId, { state: x.location, error: null });
+        }
+        return n;
+      });
+      setLocExplanations((m) => {
+        let n = m;
+        for (const x of wins) if (x.locationExplanation && !m.get(x.entryId)) n = new Map(n).set(x.entryId, x.locationExplanation);
+        return n;
+      });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   // Report view (replaces the workflow on screen; the workflow stays mounted so nothing typed is lost).
   const [view, setView] = useState<View>({ kind: "workflow" });
@@ -413,6 +499,10 @@ export function App() {
   // Open a saved report file (read-only).
   const [savedError, setSavedError] = useState<string | null>(null);
   const openSavedReport = async (f: File) => {
+    if (f.size > MAX_REPORT_FILE_BYTES) {
+      setSavedError(`${f.name} is too large to be a report from this app (over 5 MB). Pick the .json file downloaded from the report page.`);
+      return;
+    }
     let text: string;
     try {
       text = await f.text();
@@ -436,7 +526,9 @@ export function App() {
   const clearEverything = () => {
     fileRequest.current++; // ignore any file still loading
     clearWork(storage);
-    saveBlocked.current = false;
+    lastSaveProblem.current = null;
+    setSaveProblem(null);
+    setFrozen(new Map());
     setWork(emptyWork());
     setLocByEntry(new Map());
     setLocExplanations(new Map());
@@ -456,7 +548,6 @@ export function App() {
     resetInterpretation();
     setView({ kind: "workflow" });
     setNoticeDismissed(true);
-    setSaveFailed(false);
     setConfirmClear(false);
     setCleared(true);
   };
@@ -465,14 +556,7 @@ export function App() {
   const otherSavedReads = siteWork?.reads.filter((r) => r.sha256 !== file?.info.sha256) ?? [];
   const siteDone = siteFootprintComplete(siteWork);
   const restoredSites = Object.values(initial.work.sites).filter((x) => x.reads.length > 0 || x.location.phase !== "evidence").length;
-  const storageNotice =
-    initial.status === "corrupt"
-      ? "Your saved work in this browser could not be read (it may be damaged), so the app started afresh. A copy of the old data was kept in the browser."
-      : initial.status === "unsupported"
-        ? "Your saved work was made by a newer version of the app. Reload the page to update; until then your work here is not saved."
-        : initial.status === "unavailable" || saveFailed
-          ? "This browser is not letting the app save your work (for example a private window, or storage is full or blocked). Your answers will be lost when you close the page, so download your report first."
-          : null;
+  const storageNotice = storageWarning(initial.status, saveProblem);
 
   const demo = data?.demos.find((d) => d.id === file?.info.demoId);
 
@@ -502,10 +586,21 @@ export function App() {
         if (opts.select.entryId !== selection.entryId) visitLocation(opts.select.entryId);
       }
       setFile({ trace, info: { fileName, sha256, bases: trace.bases.length, sampleName: trace.sampleName, ...(opts.demoId ? { demoId: opts.demoId } : {}) } });
-      setTrim(mottTrim(trace.quals, settings.trimCutoff));
-      setForceOrientation(undefined);
+      // Reopening a saved read restores its trim, settings, troubleshooting log and chosen strand.
+      const target = opts.select?.entryId ?? selection.entryId;
+      const saved = target ? effectiveWorkRef.current.sites[target]?.reads.find((r) => r.sha256 === sha256) : undefined;
+      if (saved) {
+        const ev = evidenceOf(saved);
+        setTrim(ev.trim);
+        setSettings(ev.settings);
+        setToolLog(saved.toolLog);
+        setForceOrientation(ev.orientationChosenBy === "student" && ev.orientation ? ev.orientation : undefined);
+      } else {
+        setTrim(mottTrim(trace.quals, settings.trimCutoff));
+        setForceOrientation(undefined);
+        setToolLog([]);
+      }
       setShowSecondary(false);
-      setToolLog([]);
       setFileError(null);
       switchInterpretation(opts.select?.entryId ?? selection.entryId, sha256);
     } catch (e) {
@@ -620,7 +715,7 @@ export function App() {
       <main hidden={view.kind !== "workflow"} className="mx-auto max-w-5xl space-y-5 px-4 pb-10 sm:px-6">
         {!noticeDismissed && (storageNotice || restoredSites > 0) && (
           <Alert variant={storageNotice ? "destructive" : "default"} data-testid="restore-notice">
-            <AlertTitle>{storageNotice ? "Your work is not being saved" : "Welcome back: your saved work was restored"}</AlertTitle>
+            <AlertTitle>{storageNotice ? "About your saved work" : "Welcome back: your saved work was restored"}</AlertTitle>
             <AlertDescription>
               {storageNotice ??
                 `Your answers for ${restoredSites === 1 ? "1 site" : `${restoredSites} sites`} were restored from this browser, and reports for them are still available. Chromatograms are not saved: reopen the .ab1 file (or the example) to see one again. Answers that were locked stay locked.`}
@@ -796,8 +891,9 @@ export function App() {
             analysisError={analysisError}
             onSubmit={(call: CallType, justification: string) => {
               const submit: InterpretationAction = { type: "submit", call, justification };
-              if (fresh && analysis.result) act(submit, { type: "reveal", automatic: analysis.result });
-              else act(submit);
+              if (fresh && analysis.result) {
+                if (act(submit, { type: "reveal", automatic: analysis.result })) freezeEvidence(interpKey.current, evidenceFrom(analysis.request, analysis.result));
+              } else act(submit);
             }}
             onRetry={() => setAttempt((n) => n + 1)}
             onStartOver={resetInterpretation}

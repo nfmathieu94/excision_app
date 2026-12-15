@@ -108,8 +108,17 @@ test("complete a demo site → report → JSON → reload keeps work → clear �
   }
   await page.emulateMedia({ media: "screen" });
 
-  // Reload: answers persist (restored site, locked/finished state), the report is still available.
+  // Opening a saved report changes neither the live work nor what is saved in the browser.
   await page.getByRole("button", { name: "Back to the workflow" }).click();
+  const storedBefore = await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY);
+  await page.getByLabel("Open a saved report (.json)").setInputFiles(jsonPath);
+  await expect(page.getByTestId("saved-report-banner")).toBeVisible();
+  await page.getByRole("button", { name: "Back to the workflow" }).click();
+  await expect(page.getByTestId("location-complete")).toBeVisible();
+  await expect(page.getByTestId("complete")).toBeVisible();
+  expect(await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY)).toBe(storedBefore);
+
+  // Reload: answers persist (restored site, locked/finished state), the report is still available.
   await page.reload();
   await expect(page.getByTestId("restore-notice")).toContainText("reopen the .ab1 file");
   await expect(page.getByTestId("site-summary")).toContainText(SITE.siteText);
@@ -211,6 +220,107 @@ test("a file opened but not interpreted is listed compactly, not as a full read 
   await download.saveAs(path);
   const r = parseReport(readFileSync(path, "utf8"));
   expect(r.ok && r.report.reads.map((x) => x.footprint.status)).toEqual(["complete", "not_started"]);
+});
+
+async function downloadReport(page: Page, name: string) {
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download JSON" }).click()]);
+  const path = test.info().outputPath(name);
+  await download.saveAs(path);
+  const r = parseReport(readFileSync(path, "utf8"));
+  if (!r.ok) throw new Error(r.error);
+  return r.report;
+}
+const withoutTime = <T extends { generatedAt: string }>(r: T) => ({ ...r, generatedAt: "" });
+
+test("evidence is frozen at the reveal and restored when a saved read is reopened", async ({ page }) => {
+  test.slow();
+  await page.goto("/");
+  await openDemo(page, "demo-2");
+  await expect(page.getByTestId("alignment")).toBeVisible();
+  const nudge = page.getByRole("button", { name: "Move trim start one base right" });
+  await nudge.click();
+  await nudge.click();
+  const trimText = await page.getByRole("group", { name: "Trim start" }).textContent();
+  await page.getByRole("radiogroup", { name: "Your call" }).getByLabel(CALL_INFO.deletion_footprint.label).check();
+  await page.getByLabel("Explain your reasoning").fill("Fourteen bases are missing across the site.");
+  await page.getByRole("button", { name: "Submit my interpretation" }).click();
+  await page.getByRole("button", { name: "Finish this site" }).click();
+  await page.getByTestId("report-button-step6").click();
+  const a = await downloadReport(page, "a.json");
+  expect(a.reads[0]!.troubleshooting).toHaveLength(1);
+
+  // A change after the reveal shows in the app but not in the report.
+  await page.getByRole("button", { name: "Back to the workflow" }).click();
+  await nudge.click();
+  await expect(page.getByRole("group", { name: "Trim start" })).not.toHaveText(trimText ?? "");
+  await page.getByTestId("report-button-step6").click();
+  const b = await downloadReport(page, "b.json");
+  expect(b.reads[0]!.trim).toEqual(a.reads[0]!.trim);
+  expect(b.reads[0]!.alignmentExcerpt).toBe(a.reads[0]!.alignmentExcerpt);
+
+  // Reload and reopen the same read: its evidence comes back, and the report is identical.
+  await page.reload();
+  await openDemo(page, "demo-2");
+  await expect(page.getByTestId("complete")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Trim start" })).toHaveText(trimText ?? "");
+  await expect(page.getByTestId("tool-log")).toBeAttached();
+  await page.getByTestId("report-button-step6").click();
+  await expect(page.getByTestId("report-chromatogram")).toBeVisible();
+  const c = await downloadReport(page, "c.json");
+  // Identical to the report made before the reload, except the troubleshooting log, which stays live (it also
+  // records the change made after the reveal, exactly as before the reload).
+  expect(c.reads[0]!.troubleshooting).toEqual(b.reads[0]!.troubleshooting);
+  const noLog = (r: typeof a) => ({ ...withoutTime(r), reads: r.reads.map((x) => ({ ...x, troubleshooting: [] })) });
+  expect(noLog(c)).toEqual(noLog(a));
+  expect(withoutTime(c)).toEqual(withoutTime(b));
+});
+
+test("a revealed but unfinished read stays locked after a reload", async ({ page }) => {
+  await page.goto("/");
+  await openDemo(page, "demo-3");
+  await expect(page.getByTestId("alignment")).toBeVisible();
+  await page.getByRole("radiogroup", { name: "Your call" }).getByLabel(CALL_INFO.precise_excision.label).check(); // the app says insertion
+  await page.getByLabel("Explain your reasoning").fill("The read joins both flanks with nothing extra or missing.");
+  await page.getByRole("button", { name: "Submit my interpretation" }).click();
+  await expect(page.getByTestId("automatic-call")).toBeVisible();
+  await page.reload();
+  await openDemo(page, "demo-3");
+  await expect(page.getByTestId("automatic-call")).toHaveAttribute("data-call", "insertion_footprint");
+  await expect(page.getByRole("button", { name: "Submit my interpretation" })).toHaveCount(0);
+  await expect(page.getByLabel("Which evidence supports each call?")).toBeVisible();
+});
+
+test("two tabs: a tab that was still before the reveal cannot downgrade a finished answer", async ({ page, context }) => {
+  test.slow();
+  await page.goto("/");
+  const other = await context.newPage();
+  await other.goto("/"); // opened before any work exists
+  await finishFootprint(page);
+  const stored = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}"), STORAGE_KEY);
+  // The other tab picks up the finished answer from the first tab and saves without undoing it.
+  await openDemo(other, SITE.demo);
+  await expect(other.getByTestId("complete")).toBeVisible();
+  await expect(other.getByRole("button", { name: "Submit my interpretation" })).toHaveCount(0);
+  await other.getByRole("button", { name: "Show second peaks" }).click(); // a change → a save
+  const reads = (await stored()).sites["Pop3|B_138|Chr5:15213006-15213008"].reads;
+  expect(reads[0].interpretation.phase).toBe("complete");
+  await other.close();
+});
+
+test("work saved by a newer app version is not overwritten, with a notice", async ({ page }) => {
+  await page.addInitScript((k) => {
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ version: 99, sites: {} }));
+  }, STORAGE_KEY);
+  await page.goto("/");
+  await expect(page.getByTestId("restore-notice")).toContainText("newer version of the app");
+  await finishFootprint(page, "demo-2", "deletion_footprint");
+  expect(JSON.parse((await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY))!)).toEqual({ version: 99, sites: {} });
+});
+
+test("a saved-report file over 5 MB is refused before reading", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Open a saved report (.json)").setInputFiles({ name: "big.json", mimeType: "application/json", buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 32) });
+  await expect(page.getByTestId("saved-report-error")).toContainText("too large");
 });
 
 test("works when browser storage throws: nothing saved, a warning, reports still work", async ({ page }) => {

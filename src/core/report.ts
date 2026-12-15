@@ -12,7 +12,7 @@ import { alignmentRows, junctionWindow } from "./alignmentLayout";
 import type { CallResult } from "./classify";
 import { visibleAutomaticCall } from "./interpretation";
 import { LOCATION_CATEGORIES } from "./location";
-import { locationDifferences, locationWorkflow } from "./locationAnswer";
+import { locationDifferences, locationWorkflow, type LocationAnswer } from "./locationAnswer";
 import { APP_NAME } from "./meta";
 import type { ReadWork, SiteWork } from "./persistence";
 import { CALL_TYPES } from "./presentation";
@@ -25,6 +25,24 @@ export const REPORT_VERSION = 1;
 export const EXCERPT_FLANK = 30;
 /** Largest chromatogram data URL kept (≈150 kB of PNG after base64). */
 export const MAX_CHROMATOGRAM_DATA_URL_CHARS = 200_000;
+/** Largest report file the viewer reads (a real one is well under 1 MB). */
+export const MAX_REPORT_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_REPORT_READS = 50;
+/** A PNG data URL: the base64 must start with the PNG signature (89 50 4E 47 0D 0A 1A 0A → "iVBORw0KGgo"). */
+const PNG_DATA_URL = /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*=*$/;
+
+/** Agreement derived from the answers themselves (the stored field is checked against it, never trusted). */
+export function footprintAgreement(f: { student: { call: string } | null; app: { call: string } | null }): "agree" | "disagree" | null {
+  return f.student && f.app ? (f.student.call === f.app.call ? "agree" : "disagree") : null;
+}
+export function locationAgreement(l: {
+  student: { category: string; geneId: string | null } | null;
+  app: { category: string; geneId: string | null; geneIds: string[] } | null;
+}): "agree" | "disagree" | null {
+  if (!l.student || !l.app) return null;
+  const d = locationDifferences(l.student as LocationAnswer, l.app as Parameters<typeof locationDifferences>[1]);
+  return d.category || d.gene ? "disagree" : "agree";
+}
 
 // ---- Schema -----------------------------------------------------------------------------------------------------
 
@@ -58,7 +76,10 @@ const FootprintSchema = z
     finalCall: CallType.nullable(),
   })
   .strict()
-  .superRefine((f, ctx) => sectionRules(f, f.finalCall, ctx));
+  .superRefine((f, ctx) => {
+    sectionRules(f, f.finalCall, ctx);
+    if (f.agreement !== footprintAgreement(f)) ctx.addIssue({ code: "custom", message: "agreement does not match the calls" });
+  });
 
 const LocationAnswer = z.object({ category: Category, geneId: z.string().max(200).nullable() }).strict();
 const LocationSchema = z
@@ -80,7 +101,10 @@ const LocationSchema = z
     final: LocationAnswer.nullable(),
   })
   .strict()
-  .superRefine((l, ctx) => sectionRules(l, l.final, ctx));
+  .superRefine((l, ctx) => {
+    sectionRules(l, l.final, ctx);
+    if (l.agreement !== locationAgreement(l)) ctx.addIssue({ code: "custom", message: "agreement does not match the answers" });
+  });
 
 const ReadSchema = z
   .object({
@@ -95,7 +119,7 @@ const ReadSchema = z
     nonDefaultSettings: z.array(z.object({ setting: z.string(), value: z.number(), default: z.number() }).strict()),
     troubleshooting: z.array(z.object({ n: z.number().int().positive(), tool: z.string().max(200), detail: z.string().max(2000) }).strict()),
     alignmentExcerpt: Text.nullable(),
-    chromatogramPng: z.string().regex(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/).max(MAX_CHROMATOGRAM_DATA_URL_CHARS).nullable(),
+    chromatogramPng: z.string().max(MAX_CHROMATOGRAM_DATA_URL_CHARS).regex(PNG_DATA_URL).nullable(),
     footprint: FootprintSchema,
   })
   .strict();
@@ -107,8 +131,14 @@ export const ReportV1Schema = z
     generatedAt: z.iso.datetime(),
     /** Built from the app's example traces, not the student's own data. */
     example: z.boolean(),
-    app: z.object({ name: z.string(), version: z.string().max(100) }).strict(),
-    data: z.object({ assembly: z.literal("MSU7"), dataVersion: z.string().max(100), manifestHashes: z.record(z.string(), Hex64) }).strict(),
+    app: z.object({ name: z.string().max(100), version: z.string().max(100) }).strict(),
+    data: z
+      .object({
+        assembly: z.literal("MSU7"),
+        dataVersion: z.string().max(100),
+        manifestHashes: z.record(z.string().max(200), Hex64).refine((h) => Object.keys(h).length <= 100, "too many manifest entries"),
+      })
+      .strict(),
     student: z.object({ name: z.string().max(200), section: z.string().max(200) }).strict(),
     site: z
       .object({
@@ -125,7 +155,7 @@ export const ReportV1Schema = z
         siteType: z.string(),
       })
       .strict(),
-    reads: z.array(ReadSchema),
+    reads: z.array(ReadSchema).max(MAX_REPORT_READS),
     location: LocationSchema,
   })
   .strict();
@@ -217,7 +247,7 @@ function footprintSection(r: ReadWork): ReportFootprint {
     status: student ? status : "not_started",
     student,
     app: auto && student ? { call: auto.call, tentativeCall: auto.tentativeCall, reasons: [...auto.reasons], notes: [...(auto.notes ?? [])], signature: auto.signature ?? "" } : null,
-    agreement: auto && student ? (auto.call === student.call ? "agree" : "disagree") : null,
+    agreement: auto && student ? footprintAgreement({ student, app: auto }) : null,
     reconciliation: auto && student ? (s.reconciliation ?? null) : null,
     finalCall: s.phase === "complete" && student ? (s.finalCall ?? null) : null,
   };
@@ -240,7 +270,7 @@ function locationSection(site: SiteWork): ReportLocation {
 }
 
 const validPng = (u: string | undefined): string | null =>
-  u !== undefined && u.length <= MAX_CHROMATOGRAM_DATA_URL_CHARS && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(u) ? u : null;
+  u !== undefined && u.length <= MAX_CHROMATOGRAM_DATA_URL_CHARS && PNG_DATA_URL.test(u) ? u : null;
 
 function readSection(r: ReadWork, meta: ReportMeta): ReportRead {
   return {

@@ -45,6 +45,17 @@ PW_PORT=4189 REPORT_SHOTS_DIR=/path/to/dir pixi run pnpm exec playwright test te
   The JSON keeps them under `reads` with `footprint.status: "not_started"` (`partitionReads` in report.ts).
 - Page breaks only between reads (not before §3) so single-read reports fit on fewer pages.
 
+## Review fixes (2026-12-15, final review)
+- Reopening a restored read restored nothing and overwrote its saved evidence → loadTrace restores trim, settings,
+  log and forced strand; evidence frozen at the reveal (`withFrozenEvidence`, `frozenEvidence`).
+- Two tabs were last-writer-wins → `saveWorkMerged` + `mergeWork` (furthest phase wins) + `storage` listener.
+- Import limits (5 MB file, 50 reads, bounded app name/manifest), agreement derived from the calls (render) and
+  checked in the schema, PNG magic number, save warning clears after a later successful save (`storageWarning`),
+  location explanation stored only after the submit is accepted.
+- New tests: unit (merge, frozen evidence, merged save incl. quota/newer version, warnings, report hardening);
+  e2e (frozen/restored evidence → identical report, revealed-unfinished stays locked after reload, two tabs,
+  newer-version storage, oversized file, saved report leaves live work and storage unchanged).
+
 ## Next steps
 - Guided questions → new report section (needs content from the user).
 - Optional: instructor batch-check script over many report JSONs.

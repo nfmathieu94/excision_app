@@ -4,7 +4,7 @@ import type { CallType } from "@/core/classify";
 import { categoryPhrase } from "@/core/locationAnswer";
 import type { LocationCategory } from "@/core/location";
 import { CALL_INFO, describeSiteSource } from "@/core/presentation";
-import { partitionReads, reportFileName, reportToJson, type ReportFootprint, type ReportLocation, type ReportRead, type ReportV1 } from "@/core/report";
+import { footprintAgreement, locationAgreement, partitionReads, reportFileName, reportToJson, type ReportFootprint, type ReportLocation, type ReportRead, type ReportV1 } from "@/core/report";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -121,7 +121,7 @@ function FootprintBlock({ f }: { f: ReportFootprint }) {
           </div>
         </div>
       )}
-      <Agreement value={f.agreement} />
+      <Agreement value={footprintAgreement(f)} />
       {f.reconciliation && (
         <div>
           <p className="rpt-sub">Reconciliation</p>
@@ -161,7 +161,7 @@ function LocationBlock({ l }: { l: ReportLocation }) {
           </div>
         </div>
       )}
-      <Agreement value={l.agreement} />
+      <Agreement value={locationAgreement(l)} />
       {l.reconciliation && (
         <div>
           <p className="rpt-sub">Reconciliation</p>

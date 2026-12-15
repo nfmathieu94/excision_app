@@ -9,7 +9,10 @@ import { emptyWork, setSiteLocation, upsertRead, type ReadWork, type SiteWork } 
 import {
   alignmentExcerpt,
   buildReport,
+  footprintAgreement,
+  locationAgreement,
   MAX_CHROMATOGRAM_DATA_URL_CHARS,
+  MAX_REPORT_FILE_BYTES,
   nonDefaultSettings,
   parseReport,
   partitionReads,
@@ -273,5 +276,47 @@ describe("JSON round trip and parseReport", () => {
     const t3 = JSON.parse(reportToJson(report));
     t3.location.status = "submitted";
     expect(bad(JSON.stringify(t3))).toMatch(/changed or damaged/);
+  });
+});
+
+describe("review hardening", () => {
+  const a = analyseDemo("demo-1");
+  const good = () => JSON.parse(reportToJson(buildReport(site([readWork(a, SHA_R, interp("deletion_footprint", a.result))], locationDone(), "Explained."), meta(a))));
+  const errorOf = (x: unknown) => {
+    const r = parseReport(JSON.stringify(x));
+    return r.ok ? null : r.error;
+  };
+
+  it("agreement is derived from the calls, and a stored agreement that contradicts them is rejected", () => {
+    const r = good();
+    expect(footprintAgreement(r.reads[0].footprint)).toBe("disagree");
+    expect(locationAgreement(r.location)).toBe("disagree");
+    r.reads[0].footprint.agreement = "agree";
+    expect(errorOf(r)).toMatch(/changed or damaged/);
+    const l = good();
+    l.location.agreement = "agree";
+    expect(errorOf(l)).toMatch(/changed or damaged/);
+    expect(footprintAgreement({ student: null, app: null })).toBeNull();
+  });
+
+  it("limits: at most 50 reads, bounded app name and manifest entries, PNG magic number", () => {
+    const many = good();
+    many.reads = Array.from({ length: 51 }, () => many.reads[0]);
+    expect(errorOf(many)).toMatch(/changed or damaged/);
+    const name = good();
+    name.app.name = "x".repeat(101);
+    expect(errorOf(name)).toMatch(/changed or damaged/);
+    const key = good();
+    key.data.manifestHashes["k".repeat(201)] = "1".repeat(64);
+    expect(errorOf(key)).toMatch(/changed or damaged/);
+    const keys = good();
+    for (let i = 0; i < 101; i++) keys.data.manifestHashes[`f${i}`] = "1".repeat(64);
+    expect(errorOf(keys)).toMatch(/changed or damaged/);
+    const gif = good();
+    gif.reads[0].chromatogramPng = "data:image/png;base64,R0lGODlhAQABAAAAACw=";
+    expect(errorOf(gif)).toMatch(/changed or damaged/);
+    const built = buildReport(site([readWork(a, SHA_R, interp("precise_excision", a.result))]), meta(a, { chromatograms: { [SHA_R]: "data:image/png;base64,R0lGODlhAQABAAAAACw=" } }));
+    expect(built.reads[0]!.chromatogramPng).toBeNull();
+    expect(MAX_REPORT_FILE_BYTES).toBe(5 * 1024 * 1024);
   });
 });
