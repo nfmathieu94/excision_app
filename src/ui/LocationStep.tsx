@@ -125,6 +125,8 @@ function LocationFields(props: { draft: Draft; onChange: (d: Draft) => void; gen
 
 /** Step 2 (answers are locked once revealed; a new site starts afresh): the genome view and the student's location answer, then the app's location and reconciliation. */
 export function LocationStep(props: {
+  /** The site; drafts and focus belong to one site. */
+  entryId: string;
   region: Region | null;
   regionError: string | null;
   hasSite: boolean;
@@ -133,6 +135,7 @@ export function LocationStep(props: {
   onSubmit: (answer: LocationAnswer, justification: string) => void;
   onReconcile: (text: string, final: LocationAnswer) => void;
   onComplete: () => void;
+  onRetryRegion: () => void;
 }) {
   const { region, state } = props;
   if (!props.hasSite) return <p className="text-sm text-muted-foreground">Pick a site in step 1 to see it in the genome.</p>;
@@ -141,8 +144,13 @@ export function LocationStep(props: {
       <Alert variant="destructive" data-testid="region-error">
         <AlertTitle>The genome view for this site could not be loaded</AlertTitle>
         <AlertDescription>
-          {props.regionError} You can still work on the footprint in the next steps. If this keeps happening, please tell
-          your instructor.
+          <p>
+            {props.regionError} You can still work on the footprint in the next steps. If this keeps happening, please
+            tell your instructor.
+          </p>
+          <Button size="sm" variant="outline" className="mt-2" onClick={props.onRetryRegion}>
+            Try again
+          </Button>
         </AlertDescription>
       </Alert>
     );
@@ -150,20 +158,33 @@ export function LocationStep(props: {
   return (
     <>
       <ul className="hints grid gap-2 text-sm sm:grid-cols-3">
-        <li>The amber line is the mPing site. Use “Zoom to site” and hover or tab through the gene parts around it.</li>
+        <li>The amber line is the mPing site. Use “Zoom to site” and hover the gene parts around it (or press [ and ] in the view).</li>
         <li>Check each gene's arrow before deciding between upstream and downstream.</li>
         <li>The ruler and the feature table give coordinates if you want to measure a distance.</li>
       </ul>
+      <a
+        href={`#${ANSWER_ID}`}
+        className="sr-only rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground focus:not-sr-only focus:inline-block"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById(ANSWER_ID)?.focus();
+        }}
+      >
+        Skip to your answer
+      </a>
       <GenomeBrowser key={region.locusId} region={region} />
-      {state.phase === "evidence" ? (
-        <AnswerForm key={state.log.length} region={region} error={props.error} onSubmit={props.onSubmit} />
-      ) : (
-        <Recorded state={state} region={region} error={props.error} onReconcile={props.onReconcile} onComplete={props.onComplete} />
-      )}
+      <div id={ANSWER_ID} tabIndex={-1} className="scroll-mt-4 outline-none">
+        {state.phase === "evidence" ? (
+          <AnswerForm key={`${props.entryId}|${state.log.length}`} region={region} error={props.error} onSubmit={props.onSubmit} />
+        ) : (
+          <Recorded key={props.entryId} state={state} region={region} error={props.error} onReconcile={props.onReconcile} onComplete={props.onComplete} />
+        )}
+      </div>
     </>
   );
 }
 
+const ANSWER_ID = "location-answer";
 const geneIdsOf = (region: Region) => region.genes.map((g) => g.id);
 
 function AnswerForm(props: { region: Region; error: string | null; onSubmit: (a: LocationAnswer, justification: string) => void }) {
@@ -235,7 +256,8 @@ function Recorded(props: {
   // focus (and the view) to the reveal heading once; then reconciled → finish button; complete → done message.
   useEffect(() => {
     const h = headingRef.current;
-    if (!h || state.phase !== "revealed") return;
+    // Not when a revealed answer is restored on returning to the site (last action "resume").
+    if (!h || state.phase !== "revealed" || state.log.at(-1)?.action !== "reveal") return;
     h.focus({ preventScroll: true });
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     h.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });

@@ -99,15 +99,33 @@ describe("interpretation workflow", () => {
     expect(() => reduce(done, { type: "submit", call: "precise_excision", justification: TEXT })).toThrow(InterpretationError);
   });
 
-  it("reset clears everything from any phase", () => {
-    for (const s of [submitted(), revealed("precise_excision", "inconclusive")]) {
+  it("reset clears everything before the reveal", () => {
+    for (const s of [initialInterpretation(), submitted()]) {
       const r = reduce(s, { type: "reset" });
       expect(r.phase).toBe("evidence");
       expect(r.studentCall).toBeUndefined();
+      expect(r.log).toEqual([]);
+    }
+  });
+
+  it("after the reveal the call is locked: reset is refused unless forced", () => {
+    const rev = revealed("precise_excision", "inconclusive");
+    const done = reduce(revealed("precise_excision", "precise_excision"), { type: "complete" });
+    for (const s of [rev, done]) {
+      expect(() => reduce(s, { type: "reset" })).toThrow(/locked/);
+      const r = reduce(s, { type: "reset", force: true });
+      expect(r.phase).toBe("evidence");
       expect(r.automaticCall).toBeUndefined();
       expect(r.finalCall).toBeUndefined();
       expect(r.log).toEqual([]);
     }
+  });
+
+  it("resume records a return visit without changing the call", () => {
+    const rev = revealed("precise_excision", "inconclusive");
+    const r = reduce(rev, { type: "resume" });
+    expect({ ...r, log: [] }).toEqual({ ...rev, log: [] });
+    expect(r.log.map((l) => l.action)).toEqual(["submit", "reveal", "resume"]);
   });
 
   it("log uses incrementing step numbers, no timestamps", () => {

@@ -93,41 +93,48 @@ export function App() {
   const locus = entry && locusState?.file === entry.locusFile ? (locusState.locus ?? null) : null;
   const locusError = entry && locusState?.file === entry.locusFile ? (locusState.error ?? null) : null;
 
-  // Step 2: where the site is in the genome (gene models around it), recorded then revealed. The state belongs to
-  // one site: a different site (or none) reads as a fresh start, so changing the site resets this step.
-  const [regionState, setRegionState] = useState<{ file: string; region?: Region; error?: string } | null>(null);
+  // Step 2: where the site is in the genome (gene models around it), recorded then revealed. One state per site
+  // (entryId): switching sites shows that site's own state, and coming back restores it (a revealed answer stays
+  // locked); the return is logged as "resume".
+  const [regionAttempt, setRegionAttempt] = useState(0);
+  const [regionState, setRegionState] = useState<{ file: string; attempt: number; region?: Region; error?: string } | null>(null);
   useEffect(() => {
     if (!entry) return;
     let alive = true;
     loadRegion(entry.locusFile).then(
-      (region) => alive && setRegionState({ file: entry.locusFile, region }),
-      (e) => alive && setRegionState({ file: entry.locusFile, error: errorText(e) }),
+      (region) => alive && setRegionState({ file: entry.locusFile, attempt: regionAttempt, region }),
+      (e) => alive && setRegionState({ file: entry.locusFile, attempt: regionAttempt, error: errorText(e) }),
     );
     return () => {
       alive = false;
     };
-  }, [entry]);
-  const region = entry && regionState?.file === entry.locusFile ? (regionState.region ?? null) : null;
-  const regionError = entry && regionState?.file === entry.locusFile ? (regionState.error ?? null) : null;
-  const [locStore, setLocStore] = useState<{ entryId: string | null; state: LocationState; error: string | null }>(() => ({
-    entryId: null,
-    state: locationWorkflow.initial(),
-    error: null,
-  }));
-  const locFresh = { entryId: entry?.entryId ?? null, state: locationWorkflow.initial(), error: null };
-  /** Forget the location answer unless it belongs to `entryId` (coming back to a site starts it afresh). */
-  const resetLocationUnless = (entryId: string | undefined) =>
-    setLocStore((cur) => (cur.entryId === (entryId ?? null) ? cur : { entryId: null, state: locationWorkflow.initial(), error: null }));
-  const locCurrent = locStore.entryId === (entry?.entryId ?? null) ? locStore : locFresh;
+  }, [entry, regionAttempt]);
+  const regionCurrent = entry && regionState?.file === entry.locusFile && regionState.attempt === regionAttempt ? regionState : null;
+  const region = regionCurrent?.region ?? null;
+  const regionError = regionCurrent?.error ?? null;
+  type LocEntry = { state: LocationState; error: string | null };
+  const [locByEntry, setLocByEntry] = useState<ReadonlyMap<string, LocEntry>>(() => new Map());
+  const locCurrent: LocEntry = (entry && locByEntry.get(entry.entryId)) || { state: locationWorkflow.initial(), error: null };
+  /** Entering a site whose location answer was already submitted: log the return visit. */
+  const visitLocation = (entryId: string | undefined) => {
+    if (!entryId) return;
+    setLocByEntry((m) => {
+      const cur = m.get(entryId);
+      if (!cur || cur.state.phase === "evidence") return m;
+      return new Map(m).set(entryId, { state: locationWorkflow.reducer(cur.state, { type: "resume" }), error: null });
+    });
+  };
   // Location actions come only from event handlers (no async callbacks), so the render's state is current.
   const actLocation = (...actions: LocationAction[]) => {
-    const cur = locCurrent;
+    if (!entry) return;
+    const id = entry.entryId;
     try {
-      const state = actions.reduce(locationWorkflow.reducer, cur.state);
-      setLocStore({ entryId: cur.entryId, state, error: null });
+      const state = actions.reduce(locationWorkflow.reducer, locCurrent.state);
+      setLocByEntry((m) => new Map(m).set(id, { state, error: null }));
     } catch (e) {
       if (!(e instanceof InterpretationError)) throw e;
-      setLocStore({ ...cur, error: e.message });
+      const error = e.message;
+      setLocByEntry((m) => new Map(m).set(id, { ...locCurrent, error }));
     }
   };
   const submitLocation = (answer: LocationAnswer, justification: string) => {
@@ -174,6 +181,19 @@ export function App() {
   };
   const resetInterpretation = () => {
     setInterp(initialInterpretation());
+    setInterpError(null);
+  };
+  // One interpretation per site + read (entryId|sha256). Switching saves the current one and restores the next
+  // (a revealed call stays locked; the return is logged as "resume"); a new pair starts afresh.
+  const savedInterps = useRef(new Map<string, InterpretationState>());
+  const interpKey = useRef<string | null>(null);
+  const switchInterpretation = (entryId: string | undefined, sha256: string | undefined) => {
+    const next = `${entryId ?? ""}|${sha256 ?? ""}`;
+    if (next === interpKey.current) return;
+    if (interpKey.current !== null) savedInterps.current.set(interpKey.current, interpRef.current);
+    interpKey.current = next;
+    const saved = savedInterps.current.get(next);
+    setInterp(saved && saved.phase !== "evidence" ? interpretationReducer(saved, { type: "resume" }) : initialInterpretation());
     setInterpError(null);
   };
   /** Apply one or more actions atomically; returns false (and shows the message) on an InterpretationError. */
@@ -231,8 +251,8 @@ export function App() {
   const changeSelection = (s: Selection) => {
     setSelection(s);
     if (s.entryId !== selection.entryId) {
-      resetLocationUnless(s.entryId);
-      resetInterpretation();
+      visitLocation(s.entryId);
+      switchInterpretation(s.entryId, file?.info.sha256);
       setForceOrientation(undefined);
     }
   };
@@ -249,7 +269,7 @@ export function App() {
       if (id !== fileRequest.current) return;
       if (opts.select) {
         setSelection(opts.select);
-        resetLocationUnless(opts.select.entryId);
+        if (opts.select.entryId !== selection.entryId) visitLocation(opts.select.entryId);
       }
       setFile({ trace, info: { fileName, sha256, bases: trace.bases.length, sampleName: trace.sampleName, ...(opts.demoId ? { demoId: opts.demoId } : {}) } });
       setTrim(mottTrim(trace.quals, settings.trimCutoff));
@@ -257,7 +277,7 @@ export function App() {
       setShowSecondary(false);
       setToolLog([]);
       setFileError(null);
-      resetInterpretation();
+      switchInterpretation(opts.select?.entryId ?? selection.entryId, sha256);
     } catch (e) {
       if (id !== fileRequest.current) return;
       if (!(e instanceof AbifError)) console.error(e);
@@ -324,16 +344,18 @@ export function App() {
   // On reveal, move focus (and the view) to the step-7 heading.
   const step7Heading = useRef<HTMLHeadingElement>(null);
   const prevPhase = useRef(interp.phase);
+  const lastAction = interp.log.at(-1)?.action;
   useEffect(() => {
     const prev = prevPhase.current;
     prevPhase.current = interp.phase;
-    if (interp.phase !== "revealed" || prev === "revealed") return;
+    // Not when a revealed call is restored on returning to a site/read (last action "resume").
+    if (interp.phase !== "revealed" || prev === "revealed" || lastAction !== "reveal") return;
     const h = step7Heading.current;
     if (!h) return;
     h.focus({ preventScroll: true });
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     h.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
-  }, [interp.phase]);
+  }, [interp.phase, lastAction]);
 
   return (
     <div className="app-shell min-h-dvh">
@@ -376,6 +398,8 @@ export function App() {
           lede="The rice gene models around your site. Work out where the site lies relative to the genes before you see the app's answer."
         >
           <LocationStep
+            entryId={entry?.entryId ?? ""}
+            onRetryRegion={() => setRegionAttempt((n) => n + 1)}
             hasSite={entry !== null}
             region={region}
             regionError={regionError}

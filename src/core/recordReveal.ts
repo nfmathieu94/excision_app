@@ -29,7 +29,10 @@ export type RecordRevealAction<S, A> =
   | { type: "reconcile"; text: string; final: S }
   | { type: "complete" }
   | { type: "editBeforeReveal" }
-  | { type: "reset" };
+  /** Clears the answer. Refused after the reveal (the answer is locked) unless `force`. */
+  | { type: "reset"; force?: boolean }
+  /** The student came back to this site/read: logged, state unchanged. */
+  | { type: "resume" };
 
 export interface RecordRevealSpec<S, A> {
   agrees: (student: S, app: A) => boolean;
@@ -68,9 +71,14 @@ export function recordReveal<S, A>(spec: RecordRevealSpec<S, A>) {
   const visibleApp = (s: State): A | null => ((s.phase === "revealed" || s.phase === "complete") && s.app !== undefined ? s.app : null);
 
   const reducer = (s: State, a: Action): State => {
-    if (a.type === "reset") return initial();
+    if (a.type === "reset") {
+      if ((s.phase === "revealed" || s.phase === "complete") && !a.force) throw new InterpretationError("Your answer is locked once the app's answer has been shown.");
+      return initial();
+    }
     const log = [...s.log, { step: s.log.length + 1, action: a.type }];
     switch (a.type) {
+      case "resume":
+        return { ...s, log };
       case "submit":
         requirePhase(s, "evidence", `submit your ${noun.answer}`, "you have already submitted it.");
         return { ...s, phase: "submitted", answer: copy(a.answer), justification: requireText(a.justification, "justification"), log };

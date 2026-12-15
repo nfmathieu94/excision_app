@@ -115,13 +115,14 @@ test("− strand site: a matching answer needs no reconciliation", async ({ page
   await page.getByRole("button", { name: "Finish the location step" }).click();
   await expect(page.getByTestId("location-complete")).toBeVisible();
 
-  // Changing the site resets the step (and coming back does not restore it).
+  // Another site has its own (blank) step; coming back restores the locked, finished answer.
   await pickSite(page, PLUS);
   await expect(page.getByRole("button", { name: "Submit my location answer" })).toBeVisible();
   await expect(page.getByTestId("app-location")).toHaveCount(0);
   await pickSite(page, MINUS);
-  await expect(page.getByRole("button", { name: "Submit my location answer" })).toBeVisible();
-  await expect(page.getByTestId("location-complete")).toHaveCount(0);
+  await expect(page.getByTestId("location-complete")).toBeVisible();
+  await expect(page.getByTestId("app-location")).toHaveAttribute("data-category", "1kb_upstream");
+  await expect(page.getByRole("button", { name: "Submit my location answer" })).toHaveCount(0);
 });
 
 test("zoom, pan, drag, keyboard and zoom to site", async ({ page }) => {
@@ -195,12 +196,17 @@ test("feature table toggle lists every gene part", async ({ page }) => {
   await expect(table).toHaveCount(0);
 });
 
-test("a missing region file shows a friendly message", async ({ page }) => {
-  await page.route("**/data/regions/**", (r) => r.fulfill({ status: 404, body: "not found" }));
+test("a missing region file shows a friendly message and can be retried", async ({ page }) => {
+  let fail = true;
+  await page.route("**/data/regions/**", (r) => (fail ? r.fulfill({ status: 404, body: "not found" }) : r.continue()));
   await page.goto("/");
   await pickSite(page, PLUS);
   await expect(page.getByTestId("region-error")).toContainText("could not be loaded");
   await expect(page.getByRole("button", { name: "Submit my location answer" })).toHaveCount(0);
+  fail = false;
+  await page.getByTestId("region-error").getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("genome-browser")).toBeVisible();
+  await expect(page.getByTestId("region-error")).toHaveCount(0);
 });
 
 test.describe("phone width", () => {

@@ -95,6 +95,24 @@ test("picking population, line and site updates the site summary; uploading a fi
   await expect(summary).toContainText("Chr1:40261725");
 });
 
+test("a revealed call stays locked: another read starts afresh, returning restores it", async ({ page }) => {
+  await page.goto("/");
+  await openDemo(page, "demo-1");
+  await expect(page.getByTestId("alignment")).toBeVisible();
+  await submitCall(page);
+  await expect(page.getByTestId("automatic-call")).toHaveAttribute("data-call", "precise_excision");
+  await openDemo(page, "demo-2");
+  await expect(page.getByTestId("site-summary")).toContainText("Chr1:39904180");
+  await expect(page.getByRole("button", { name: "Submit my interpretation" })).toBeVisible();
+  await expect(page.getByTestId("automatic-call")).toHaveCount(0);
+  await openDemo(page, "demo-1");
+  await expect(page.getByTestId("site-summary")).toContainText("Chr5:15213006");
+  await expect(page.getByTestId("automatic-call")).toHaveAttribute("data-call", "precise_excision");
+  await expect(page.getByTestId("student-call")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit my interpretation" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /start .*over/i })).toHaveCount(0);
+});
+
 test("a non-AB1 upload shows a friendly error", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel(FILE_INPUT).setInputFiles({

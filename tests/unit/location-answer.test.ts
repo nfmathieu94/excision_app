@@ -53,6 +53,17 @@ describe("generic record-then-reveal reducer", () => {
     expect(() => num.reducer(num.initial(), { type: "reveal", app: 1 })).toThrow(InterpretationError);
     expect(num.reducer(num.reducer(num.initial(), { type: "submit", answer: 1, justification: TEXT }), { type: "reset" })).toEqual(num.initial());
   });
+  it("reset is refused after the reveal unless forced; resume is logged", () => {
+    let s = num.reducer(num.initial(), { type: "submit", answer: 1, justification: TEXT });
+    s = num.reducer(s, { type: "reveal", app: 2 });
+    expect(() => num.reducer(s, { type: "reset" })).toThrow(/locked/);
+    expect(num.reducer(s, { type: "reset", force: true })).toEqual(num.initial());
+    const r = num.reducer(s, { type: "resume" });
+    expect(r.phase).toBe("revealed");
+    expect(r.app).toBe(2);
+    expect(r.log.at(-1)).toEqual({ step: 3, action: "resume" });
+  });
+
   it("state is JSON-serialisable", () => {
     let s = num.reducer(num.initial(), { type: "submit", answer: 1, justification: TEXT });
     s = num.reducer(s, { type: "reveal", app: 1 });
