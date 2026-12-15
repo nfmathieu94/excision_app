@@ -47,7 +47,8 @@ PW_PORT=4186 MSA_SHOTS_DIR=/path pixi run pnpm exec playwright test tests/e2e/ms
   "TSD ± 150 in allele coordinates", so every row shows both flanks; the ~430-bp element is folded in the view and
   the excerpt.
 - Reads are cropped through `result.best` (the alignment the call uses), not always the empty-allele alignment, so
-  a read that still carries mPing keeps its mPing bases.
+  a read that still carries mPing keeps its mPing bases. Each read's crop window therefore follows the allele the
+  app found best-matching for that read (empty-site window, or the inserted allele's window with the element).
 - After the reveal a read's MSA row keeps the analysis made on its frozen evidence (same rule as the report);
   the report includes the MSA only when it matches the current input, and Download JSON waits while MUSCLE runs.
   MSA results live in memory only (like chromatograms): after a reload, reopening the reads re-creates it.
@@ -63,3 +64,19 @@ PW_PORT=4186 MSA_SHOTS_DIR=/path pixi run pnpm exec playwright test tests/e2e/ms
 ## Next steps
 - Parental reads join automatically once they exist as analysed reads of the site.
 - Optional: lazy-load MsaView itself to win back ~17 kB of the main chunk.
+
+## Review fixes (2026-12-15 11:00–12:00)
+- Revealed reads: the MSA row shows the analysis made on the frozen evidence (`src/core/msaEvidence.ts`); when the
+  live request differs and the row lacks it (revealed in an earlier session or another tab), one analysis of the
+  frozen evidence is run for the MSA. "Not open in this session" no longer counts the open read. Reads are numbered
+  by their position in the site's read list (report order).
+- Runner: queued jobs are skipped when their caller is gone (AbortSignal / isCurrent); one pending job per panel
+  (`key`); 30 s run timeout starts after loading; loading has its own 60 s limit; Aioli gets `env: "prd"`; the
+  panel re-runs only when the FASTA text changes.
+- Licence (user decision): app code MIT (`LICENSE`, 2026 Nathan Mathieu); MUSCLE stays a separate GPL-3.0
+  component. README "Licence and third-party components"; panel footnote "MUSCLE 5.2 (GPL-3.0, self-hosted) —
+  licence" → `<BASE_URL>wasm/biowasm/LICENSES.md`; build-script link pinned to biowasm commit 444e94bb;
+  `fetch_biowasm.sh` documents trust-on-first-use of the first-run hashes (reviewed in the commit diff).
+- Difference row renamed "Differs from empty site" (panel and report excerpt).
+- New tests: unit msa-evidence 5, msa-client +4, msa-input +1; e2e "revealed read rejoins after a reload" and the
+  licence link (both projects).
