@@ -30,6 +30,11 @@
   counts the dropped rows). The UI says only "Where is this site relative to genes? You'll find out in the genome
   view."
 - The app never sees an answer; it computes its own call. Students record theirs before the reveal (see 0004).
+- **What the JS bundle does contain (2026-12-15):** the location *rule* and its vocabulary (`src/core/location.ts`,
+  `locationAnswer.ts`: category names, labels, explanation templates). A determined student could run the rule
+  on the public gene models; that is the same evidence the browser shows. No per-site answer (class, gene,
+  footprint) ships: the app computes the location only when the student submits (checked: built `dist/` has no
+  answer-key fields).
 
 ## Guard
 - `tests/unit/public-data.test.ts` fails if `public/data` contains signatures, call statuses, student names or

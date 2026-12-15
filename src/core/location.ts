@@ -24,6 +24,9 @@
 // the nearest bin gives the same class. Checked on all 3,077 entries (tests/private/location-real.test.ts).
 // Distance-only tie-breaks (nearer gene, gene id) pick the reported gene; the pipeline reports only the class and
 // the set of genes (`site_genes`), so the gene is checked as membership.
+// Exon asymmetry: `exon` ranks below the UTRs and pools exons of every transcript, but an exon of a coding
+// transcript is always covered by its CDS/UTR rows, so `exon` only wins for transcripts with no CDS/UTR
+// (non-coding). genomeLayout.ts draws exon blocks only for such transcripts, so the two views agree.
 import type { Region } from "./schema";
 
 export const GENIC_TYPES = ["CDS", "five_prime_UTR", "three_prime_UTR", "exon", "intron"] as const;

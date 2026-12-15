@@ -179,6 +179,8 @@ export function genomeLayout(region: Pick<Region, "chrom" | "site" | "genes">, v
     e < view.start || s > view.end ? null : { x1: x(Math.max(s, view.start)), x2: x(Math.min(e, view.end) + 1) };
 
   const transcriptLayout = (t: Transcript, cy: number): TranscriptLayout => {
+    // Coding transcripts: draw CDS + UTRs (their exons are exactly these pieces). Non-coding: draw exons. This
+    // mirrors location.ts, where `exon` can only win for transcripts without CDS/UTR rows.
     const parts: [BlockType, [number, number][]][] =
       t.cds.length + t.fivePrimeUtr.length + t.threePrimeUtr.length > 0
         ? [["five_prime_UTR", t.fivePrimeUtr], ["CDS", t.cds], ["three_prime_UTR", t.threePrimeUtr]]

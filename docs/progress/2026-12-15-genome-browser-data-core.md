@@ -7,6 +7,9 @@
 ## Status
 - `scripts/prep_data.py` writes `public/data/regions/<locus>.json` (726 files, 2.0 MB; whole gene models overlapping
   site ± 10 kb, clipped to the chromosome via `MSU_r7.fa.fai`). Run: ~13 s, 268 MB RSS. 6 regions have no genes.
+  - Correction (2026-12-14 review): the GFF is read once, but gene/mRNA/child rows are held in memory for every
+    chromosome that has a locus (hence ~268 MB), then genes are assigned to regions; it is not per-locus binning
+    while streaming as the plan says. Fine at this size; revisit if the annotation grows.
 - `src/core/schema.ts`: strict `RegionSchema`; `tests/unit/public-data.test.ts` validates every region file and runs
   the leak guard over them.
 - `src/core/location.ts`: `siteLocation(region, site)`; rule and tie rules documented in the module header.

@@ -43,3 +43,15 @@ PW_PORT=4194 pixi run e2e      # 22 e2e (6 new in tests/e2e/genome.spec.ts); ran
 ## Next
 - Report export: include `LocationState` alongside the footprint interpretation.
 - Optional: migrate `interpretation.ts` onto `recordReveal`.
+
+## Final review fixes (2026-12-14 17:10)
+- Nearest-gene fairness: `appLocation(region)` accepts the reported gene, every gene with the identical
+  category, and the truly nearest gene (pipeline prefers upstream over a nearer downstream gene in the same band:
+  15 sites; identical-category second gene: 20 sites). Explanation adds one sentence. Tests use real regions
+  Chr12_21138289 and Chr11_4179066.
+- Lock survives switching: location state per entryId, footprint per entryId|sha256; returning restores the
+  revealed state and logs `resume`. Reducers refuse `reset` after reveal unless `{ force: true }`.
+- Keyboard: plot = one tab stop; arrows pan, +/− zoom, [ ] step through gene parts, Esc back; "Skip to your
+  answer" link. Site label shows ranges. Region load "Try again". Drafts keyed by site.
+- `prep_data.py`: missing GFF ID/Parent → clean error with line number.
+- Dark `--tsd` → oklch(0.5 0.11 88) + `--tsd-foreground`: flag text 4.21 → 5.53:1 (unit test measures tokens).
