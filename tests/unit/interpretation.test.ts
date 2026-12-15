@@ -4,6 +4,7 @@ import {
   initialInterpretation,
   interpretationReducer as reduce,
   isComplete,
+  locationUnlocked,
   needsReconciliation,
   visibleAutomaticCall,
   type InterpretationState,
@@ -141,5 +142,18 @@ describe("interpretation workflow", () => {
       { type: "reconcile", text: TEXT, finalCall: "precise_excision" });
     expect(JSON.stringify(before)).toBe(snapshot);
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);
+  });
+});
+
+describe("locationUnlocked (the genome step opens only after the footprint interpretation is complete)", () => {
+  it("is locked in evidence, submitted and revealed", () => {
+    expect(locationUnlocked(initialInterpretation())).toBe(false);
+    expect(locationUnlocked(submitted())).toBe(false);
+    expect(locationUnlocked(revealed("precise_excision", "precise_excision"))).toBe(false);
+    expect(locationUnlocked(revealed("precise_excision", "insertion_footprint"))).toBe(false);
+  });
+  it("opens when the interpretation is complete", () => {
+    const done = reduce(revealed("precise_excision", "precise_excision"), { type: "complete" });
+    expect(locationUnlocked(done)).toBe(true);
   });
 });

@@ -62,7 +62,7 @@ Push to `main`: `.github/workflows/deploy.yml` builds with `VITE_BASE=/<repo>/` 
 ```text
 src/core/       pure TypeScript science (no React; lint-enforced): abif, trim, align, alleles, events, classify
 src/workers/    Web Worker running the analysis
-src/ui/         six-step student workflow, chromatogram canvas
+src/ui/         seven-step student workflow, chromatogram canvas
 public/data/    scrubbed locus JSON (committed)
 public/demo/    7 demo traces + expected calls
 scripts/        prep_data.py, concordance.ts

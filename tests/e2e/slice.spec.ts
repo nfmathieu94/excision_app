@@ -23,8 +23,8 @@ async function pick(page: Page, label: string, option: string | RegExp) {
   await page.getByRole("option", { name: option }).click();
 }
 
-const inStep7 = (page: Page) =>
-  page.evaluate(() => document.activeElement?.closest("section[aria-labelledby=step-7-title]") != null);
+const inStep6 = (page: Page) =>
+  page.evaluate(() => document.activeElement?.closest("section[aria-labelledby=step-6-title]") != null);
 
 for (const demo of demos.demos) {
   const d = { ...demo, ...expected[demo.id as keyof typeof expected] };
@@ -46,7 +46,7 @@ for (const demo of demos.demos) {
     await expect(auto).toHaveAttribute("data-call", d.expectedCall);
     await expect(page.getByText(d.lesson)).toBeVisible();
     await expect(body).toContainText("Key numbers");
-    await expect.poll(() => inStep7(page)).toBe(true); // focus moved to the revealed analysis
+    await expect.poll(() => inStep6(page)).toBe(true); // focus moved to the revealed analysis
     await expect(page.getByTestId("interpretation-status")).toContainText("The automatic analysis is shown below");
     // Answers are locked once the automatic call is shown: no manual start-over in any step.
     await expect(page.getByRole("button", { name: /start .*over/i })).toHaveCount(0);

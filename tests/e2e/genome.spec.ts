@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { appLocation, describeLocationAnswer, explainLocation, LOCATION_KINDS, type LocationKind } from "../../src/core/locationAnswer";
+import { CALL_INFO } from "../../src/core/presentation";
+import type { CallType } from "../../src/core/classify";
+import { openDemo } from "./helpers";
 import { RegionSchema, type Region } from "../../src/core/schema";
 
 // Two sites from the demos: a + strand gene (demo-3) and a − strand gene (demo-1).
-const PLUS = { pop: "Pop3", line: "B_207", site: /Chr7:2675928/, file: "Chr7_2675928-2675930.json" };
-const MINUS = { pop: "Pop3", line: "B_138", site: /Chr5:15213006/, file: "Chr5_15213006-15213008.json" };
+const PLUS = { pop: "Pop3", line: "B_207", site: /Chr7:2675928/, demo: "demo-3", siteText: "Chr7:2675928", call: "insertion_footprint" as CallType, file: "Chr7_2675928-2675930.json" };
+const MINUS = { pop: "Pop3", line: "B_138", site: /Chr5:15213006/, demo: "demo-1", siteText: "Chr5:15213006", call: "precise_excision" as CallType, file: "Chr5_15213006-15213008.json" };
 
 const regionOf = (file: string): Region => RegionSchema.parse(JSON.parse(readFileSync(`public/data/regions/${file}`, "utf8")));
 function expectedFor(file: string) {
@@ -22,12 +25,21 @@ async function pick(page: Page, label: string, option: string | RegExp) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: typeof option === "string" }).click();
 }
+/** Open the site's example read and finish the footprint interpretation (the genome step, step 7, unlocks then). */
 async function pickSite(page: Page, s: typeof PLUS) {
-  await pick(page, "Population", s.pop);
-  await pick(page, "RIL (line)", s.line);
-  await pick(page, "mPing site", s.site);
+  await openDemo(page, s.demo);
+  await expect(page.getByTestId("site-summary")).toContainText(s.siteText);
+  const done = page.getByTestId("complete");
+  const submit = page.getByRole("button", { name: "Submit my interpretation" });
+  await expect(done.or(submit)).toBeVisible(); // wait for this site's own interpretation state to be on screen
+  if (await done.isVisible()) return; // returning to a site already finished
+  await page.getByRole("radiogroup", { name: "Your call" }).getByLabel(CALL_INFO[s.call].label).check();
+  await page.getByLabel("Explain your reasoning").fill("The read shows what the app should find at the site.");
+  await page.getByRole("button", { name: "Submit my interpretation" }).click();
+  await page.getByRole("button", { name: "Finish this site" }).click();
+  await expect(done).toBeVisible();
 }
-const step2 = (page: Page) => page.locator("section[aria-labelledby=step-2-title]");
+const step7 = (page: Page) => page.locator("section[aria-labelledby=step-7-title]");
 
 /** None of the app's location (category phrase, gene explanation) is anywhere in the page, attributes included. */
 async function expectNoAppLocation(page: Page, exp: ReturnType<typeof expectedFor>) {
@@ -48,6 +60,29 @@ async function answer(page: Page, scope: string, kind: LocationKind, gene: strin
   }
   await pick(page, scope === "Where is the site?" ? "Nearest gene" : "Final nearest gene", gene);
 }
+
+test("step 7 is locked, and fetches nothing, until the footprint interpretation is complete", async ({ page }) => {
+  const regionRequests: string[] = [];
+  page.on("request", (r) => r.url().includes("/data/regions/") && regionRequests.push(r.url()));
+  await page.goto("/");
+  const locked = "Finish your footprint interpretation first; then place the site in its genomic context.";
+  await expect(step7(page)).toContainText(locked);
+  await expect(step7(page)).toHaveAttribute("data-state", "todo");
+  await openDemo(page, PLUS.demo);
+  await expect(page.getByTestId("alignment")).toBeVisible();
+  await page.getByRole("radiogroup", { name: "Your call" }).getByLabel(CALL_INFO[PLUS.call].label).check();
+  await page.getByLabel("Explain your reasoning").fill("The read shows what the app should find at the site.");
+  await page.getByRole("button", { name: "Submit my interpretation" }).click();
+  await expect(page.getByTestId("automatic-call")).toBeVisible(); // revealed, not yet finished
+  await expect(step7(page)).toContainText(locked);
+  await expect(page.getByTestId("genome-browser")).toHaveCount(0);
+  await expectNoAppLocation(page, expectedFor(PLUS.file));
+  expect(regionRequests).toEqual([]);
+  await page.getByRole("button", { name: "Finish this site" }).click();
+  await expect(page.getByTestId("genome-browser")).toBeVisible();
+  await expect(step7(page)).not.toContainText(locked);
+  expect(regionRequests).toHaveLength(1);
+});
 
 test("+ strand site: browser renders; wrong answer → reveal → reconcile → done", async ({ page }) => {
   const exp = expectedFor(PLUS.file);
@@ -79,7 +114,7 @@ test("+ strand site: browser renders; wrong answer → reveal → reconcile → 
   await expect(page.getByRole("heading", { name: "What the gene models say" })).toBeFocused();
   await expect(page.getByTestId("location-status")).toContainText("The app's location is shown");
   // Answers are locked once the app's answer is shown: no manual start-over.
-  await expect(step2(page).getByRole("button", { name: /start .*over/i })).toHaveCount(0);
+  await expect(step7(page).getByRole("button", { name: /start .*over/i })).toHaveCount(0);
 
   await page.getByLabel("Why do the answers differ?").fill(RECONCILIATION);
   await answer(page, "Your final answer", "upstream", exp.app.geneId!, 3);
@@ -90,10 +125,11 @@ test("+ strand site: browser renders; wrong answer → reveal → reconcile → 
   const done = page.getByTestId("location-complete");
   await expect(done).toBeFocused();
   await expect(done).toContainText(exp.described);
-  await expect(step2(page)).toHaveAttribute("data-state", "done");
+  await expect(step7(page)).toHaveAttribute("data-state", "done");
 });
 
 test("− strand site: a matching answer needs no reconciliation", async ({ page }) => {
+  test.slow(); // opens two examples and finishes both interpretations before the genome step
   const exp = expectedFor(MINUS.file);
   expect(exp.app.category).toBe("1kb_upstream");
   expect(exp.region.genes.find((g) => g.id === exp.app.geneId)!.strand).toBe("-");
@@ -109,8 +145,8 @@ test("− strand site: a matching answer needs no reconciliation", async ({ page
   await expect(page.getByTestId("app-location")).toHaveAttribute("data-category", "1kb_upstream");
   await expect(page.getByTestId("location-explanation")).toHaveText(exp.explanation);
   await expect(page.getByTestId("location-explanation")).toContainText("points left (− strand)");
-  await expect(page.getByText("Same answer")).toBeVisible();
-  await expect(step2(page).getByRole("button", { name: /start .*over/i })).toHaveCount(0);
+  await expect(page.getByTestId("location-reveal").getByText("Same answer")).toBeVisible();
+  await expect(step7(page).getByRole("button", { name: /start .*over/i })).toHaveCount(0);
   await expect(page.getByLabel("Why do the answers differ?")).toHaveCount(0);
   await page.getByRole("button", { name: "Finish the location step" }).click();
   await expect(page.getByTestId("location-complete")).toBeVisible();

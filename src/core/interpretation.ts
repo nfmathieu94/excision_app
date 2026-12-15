@@ -81,6 +81,11 @@ export function isComplete(s: InterpretationState): boolean {
   return s.phase === "complete";
 }
 
+/** The genome-context step (the last one) opens only once the footprint interpretation for this site and read is complete. */
+export function locationUnlocked(s: InterpretationState): boolean {
+  return s.phase === "complete";
+}
+
 /** The automatic call, or null until it has been revealed. */
 export function visibleAutomaticCall(s: InterpretationState): AutomaticCall | null {
   return (s.phase === "revealed" || s.phase === "complete") && s.automaticCall ? s.automaticCall : null;
