@@ -8,7 +8,7 @@
 
 | Output | Location | In git? |
 |---|---|---|
-| Scrubbed public data: `index.json`, `loci/<locus>.json`, `mping.json`, `manifest.json` | `public/data/` | yes |
+| Scrubbed public data: `index.json`, `loci/<locus>.json`, `regions/<locus>.json`, `mping.json`, `manifest.json` | `public/data/` | yes |
 | Private answer key: `answer_key.json` | `private/` | no (git-ignored) |
 
 ## Public vs private
@@ -18,7 +18,10 @@
 - **Private** (answer columns, `ANSWER_COLS` in `prep_data.py`): `call_status`, `quality`, `support_reads`,
   `insertion_reads`, `footprint_status`, `footprint_signature`, `footprint_net_indel_bp`, `kmer_validation`,
   `analysis_flag`, `in_cohort`, `expected_excised_bp`, `lines_excised_at_locus`, and `dropdown_label` (it embeds
-  the footprint and quality), `site_feature_class` and `site_genes`. Also private: student names and sheet notes
+  the footprint and quality), `site_feature_class` and `site_genes`.
+- **Genome-browser regions are public** (`regions/<locus>.json`, added 2026-12-15): whole MSU7 gene models
+  (gene > mRNA > exon/CDS/UTR/intron) overlapping site ± 10 kb, read from the full annotation GFF with derived
+  window types skipped. They describe genes only, never the site's class; `RegionSchema` is strict. Also private: student names and sheet notes
   from the traces table.
 - **Site gene context is private (user decision, 2026-12-15).** Students must work out where a site lies relative
   to genes (CDS, intron, UTR, N kb up/downstream, intergenic) from the gene-model features. So
@@ -27,6 +30,11 @@
   counts the dropped rows). The UI says only "Where is this site relative to genes? You'll find out in the genome
   view."
 - The app never sees an answer; it computes its own call. Students record theirs before the reveal (see 0004).
+- **What the JS bundle does contain (2026-12-15):** the location *rule* and its vocabulary (`src/core/location.ts`,
+  `locationAnswer.ts`: category names, labels, explanation templates). A determined student could run the rule
+  on the public gene models; that is the same evidence the browser shows. No per-site answer (class, gene,
+  footprint) ships: the app computes the location only when the student submits (checked: built `dist/` has no
+  answer-key fields).
 
 ## Guard
 - `tests/unit/public-data.test.ts` fails if `public/data` contains signatures, call statuses, student names or

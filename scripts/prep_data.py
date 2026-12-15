@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Convert private input tables into scrubbed public JSON + a private answer key.
 
-Public output (committed): index.json, loci/<locus>.json, mping.json, manifest.json
+Public output (committed): index.json, loci/<locus>.json, regions/<locus>.json, mping.json, manifest.json
 Private output (git-ignored): answer_key.json
 Deterministic; refuses to overwrite changed outputs without --force.
 
 Where a site sits relative to genes (site_feature_class, site_genes) is private: students work it out from the
 gene-model features. Derived feature rows (Nkb_upstream/downstream, intergenic) are dropped for the same reason.
+
+regions/<locus>.json: whole MSU7 gene models (gene > mRNA > exon/CDS/UTR/intron) overlapping
+[site_start - REGION_FLANK, site_end + REGION_FLANK] clipped to the chromosome (fai), for the genome browser.
+Streamed once from the full GFF; derived pipeline windows are never read into it.
 
 Parental variants are stored per population (`variantsByPopulation`) because the input lists them per
 line x locus row and the list (and its parent labels) differs between populations at the same locus.
@@ -33,6 +37,10 @@ ANSWER_COLS = ["call_status", "quality", "support_reads", "insertion_reads", "fo
 # Only gene-model feature types are public; derived pipeline classes (1kb_upstream, intergenic, ...) give the
 # site's gene context away.
 GENE_MODEL_TYPES = ("gene", "mRNA", "exon", "CDS", "five_prime_UTR", "three_prime_UTR", "intron")
+REGION_FLANK = 10_000
+# GFF child type -> key in a region transcript.
+CHILD_KEYS = {"exon": "exons", "CDS": "cds", "five_prime_UTR": "fivePrimeUtr", "three_prime_UTR": "threePrimeUtr",
+              "intron": "introns"}
 # Columns that describe the locus and must agree across every row sharing a locus_id.
 LOCUS_COLS = ["chrom", "site_start", "site_end", "window_start", "window_end", "window_length",
               "target_start_in_seq", "target_length", "expected_inserted_bp"]
@@ -124,7 +132,99 @@ def label(site: dict) -> str:
 
 
 def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def read_fai(path: Path) -> dict[str, int]:
+    out = {}
+    for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if line.strip():
+            cols = line.split("\t")
+            try:
+                out[cols[0]] = int(cols[1])
+            except (IndexError, ValueError):
+                raise ValueError(f"{path} line {i}: unparseable fai line {line!r}") from None
+    return out
+
+
+def gff_attrs(field: str) -> dict[str, str]:
+    return dict(kv.split("=", 1) for kv in field.strip().strip(";").split(";") if "=" in kv)
+
+
+def build_regions(gff: Path, fai: Path, sites: dict[str, tuple[str, int, int]]) -> dict[str, dict]:
+    """Gene models overlapping each locus region. `sites`: locus_id -> (chrom, site_start, site_end).
+
+    One pass over the GFF: gene and mRNA rows are kept for every chromosome with a locus; child rows
+    (exon/CDS/UTR/intron) are kept keyed by their Parent transcript, then linked at the end (children may
+    precede their gene line in a position-sorted file). Derived types are skipped while reading.
+    """
+    lengths = read_fai(fai)
+    regions: dict[str, dict] = {}
+    by_chrom: dict[str, list[tuple[int, int, str]]] = {}
+    for lid, (chrom, s0, s1) in sites.items():
+        if chrom not in lengths:
+            raise ValueError(f"Locus {lid}: chromosome {chrom} not in fai {fai}")
+        rs, re_ = max(1, s0 - REGION_FLANK), min(lengths[chrom], s1 + REGION_FLANK)
+        regions[lid] = {"locusId": lid, "chrom": chrom, "assembly": ASSEMBLY, "regionStart": rs,
+                        "regionEnd": re_, "site": {"start": s0, "end": s1}, "genes": []}
+        by_chrom.setdefault(chrom, []).append((rs, re_, lid))
+    genes: dict[str, tuple[str, str, int, int]] = {}          # id -> (chrom, strand, start, end)
+    mrnas: dict[str, list[tuple[str, int, int]]] = {}         # gene id -> [(mRNA id, start, end)]
+    children: dict[str, list[tuple[str, int, int]]] = {}      # mRNA id -> [(type, start, end)]
+    with gff.open(encoding="utf-8") as fh:
+        for n, line in enumerate(fh, start=1):
+            if line.startswith("#") or not line.strip():
+                continue
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) != 9:
+                raise ValueError(f"{gff} line {n}: expected 9 columns, got {len(cols)}")
+            chrom, typ = cols[0], cols[2]
+            if chrom not in by_chrom or (typ not in CHILD_KEYS and typ not in ("gene", "mRNA")):
+                continue
+            try:
+                start, end = int(cols[3]), int(cols[4])
+            except ValueError:
+                raise ValueError(f"{gff} line {n}: non-integer start/end") from None
+            a = gff_attrs(cols[8])
+
+            def attr(key: str) -> str:
+                if not a.get(key):
+                    raise ValueError(f"{gff} line {n}: {typ} row has no {key} attribute")
+                return a[key]
+
+            if typ == "gene":
+                genes[attr("ID")] = (chrom, cols[6], start, end)
+            elif typ == "mRNA":
+                tid = attr("ID")
+                for parent in attr("Parent").split(","):
+                    mrnas.setdefault(parent, []).append((tid, start, end))
+            else:
+                for parent in attr("Parent").split(","):
+                    if parent:
+                        children.setdefault(parent, []).append((typ, start, end))
+    for gid, (chrom, strand, gs, ge) in genes.items():
+        hits = [lid for rs, re_, lid in by_chrom[chrom] if gs <= re_ and ge >= rs]
+        if not hits:
+            continue
+        transcripts = []
+        for tid, ts, te in mrnas.get(gid, []):
+            t = {"id": tid, "start": ts, "end": te, **{k: [] for k in CHILD_KEYS.values()}}
+            for typ, cs, ce in children.get(tid, []):
+                t[CHILD_KEYS[typ]].append([cs, ce])
+            for k in CHILD_KEYS.values():
+                t[k].sort()
+            transcripts.append(t)
+        transcripts.sort(key=lambda t: t["id"])   # isoform order (.1, .2, ...)
+        for lid in hits:
+            regions[lid]["genes"].append({"id": gid, "strand": strand, "start": gs, "end": ge,
+                                          "transcripts": transcripts})
+    for r in regions.values():
+        r["genes"].sort(key=lambda g: (g["start"], g["end"], g["id"]))
+    return regions
 
 
 def check_window(lid: str, s: dict, w: dict) -> None:
@@ -215,13 +315,25 @@ def build(args) -> tuple[dict[Path, str], dict[Path, str]]:
     def dump(o) -> str:
         return json.dumps(o, indent=1, sort_keys=True) + "\n"
 
+    def dump_compact(o) -> str:
+        # Region files: one gene per line keeps them small but diffable.
+        head = {k: v for k, v in o.items() if k != "genes"}
+        genes = ",\n".join(" " + json.dumps(g, sort_keys=True, separators=(",", ":")) for g in o["genes"])
+        body = json.dumps(head, sort_keys=True, separators=(",", ":"))[:-1]
+        return body + (',"genes":[\n' + genes + "\n]}\n" if genes else ',"genes":[]}\n')
+
     public[Path("index.json")] = dump({"assembly": ASSEMBLY, "entries": entries})
     for lid, rec in sorted(loci.items()):
         public[Path("loci") / locus_file(lid)] = dump(rec)
+    regions = build_regions(args.gff, args.fai, {lid: (r["chrom"], r["siteStart"], r["siteEnd"])
+                                                 for lid, r in loci.items()})
+    for lid, rec in sorted(regions.items()):
+        public[Path("regions") / locus_file(lid)] = dump_compact(rec)
     public[Path("mping.json")] = dump({"name": "mPing", "length": MPING_LEN, "sequence": mping})
     public[Path("manifest.json")] = dump({
         "assembly": ASSEMBLY, "dataVersion": "v1",
-        "inputs": {p.name: sha256(p) for p in (args.sites, args.windows, args.features, args.mping)}})
+        "inputs": {p.name: sha256(p) for p in (args.sites, args.windows, args.features, args.mping, args.gff,
+                                                args.fai)}})
     private[Path("answer_key.json")] = dump({"entries": answers, "traces": traces})
     n_unsupported = sum(1 for r in loci.values() if r["geometry"] == "unsupported")
     n_partial = sum(v["partial"] for r in loci.values() for vs in r["variantsByPopulation"].values() for v in vs)
@@ -233,6 +345,9 @@ def build(args) -> tuple[dict[Path, str], dict[Path, str]]:
     log(f"features: {len(features)} rows, {n_unused_feats} feature rows for loci not in sites")
     log(f"features: {sum(dropped_types.values())} derived feature rows dropped "
         f"({', '.join(f'{t}={n}' for t, n in sorted(dropped_types.items())) or 'none'})")
+    n_genes = [len(r["genes"]) for r in regions.values()]
+    log(f"regions: {len(regions)} loci, {sum(n_genes)} gene placements, "
+        f"{sum(1 for n in n_genes if n == 0)} regions without genes (flank {REGION_FLANK} bp)")
     log(f"traces: {len(traces)} rows, {len(traces) - n_no_eid - n_bad_eid} linked to a site, "
         f"{n_no_eid} without entry_id, {n_bad_eid} with entry_id not in sites")
     return public, private
@@ -285,14 +400,18 @@ def main() -> None:
     ap.add_argument("--features", type=Path, default=ex / "excision_app_window_features_v1.tsv")
     ap.add_argument("--traces", type=Path, default=ex / "sanger_traces_v1.tsv")
     ap.add_argument("--mping", type=Path, default=Path("reference/mping.fa"))
+    ref = Path("input/ref_data")
+    ap.add_argument("--gff", type=Path, default=ref / "MSU_r7_annotations.sorted.addintrons.gene_windows.intergenic.gff3")
+    ap.add_argument("--fai", type=Path, default=ref / "MSU_r7.fa.fai")
     ap.add_argument("--public-out", type=Path, default=Path("public/data"))
     ap.add_argument("--private-out", type=Path, default=Path("private"))
     ap.add_argument("--force", action="store_true", help="overwrite existing outputs that differ")
     args = ap.parse_args()
-    for p in (args.sites, args.windows, args.features, args.traces, args.mping):
+    ins = (args.sites, args.windows, args.features, args.traces, args.mping, args.gff, args.fai)
+    for p in ins:
         if not p.is_file():
             sys.exit(f"ERROR: Missing input: {p}")
-    log(f"inputs: {args.sites}, {args.windows}, {args.features}, {args.traces}, {args.mping}")
+    log(f"inputs: {', '.join(map(str, ins))}")
     log(f"outputs: public={args.public_out} private={args.private_out} force={args.force}")
     try:
         public, private = build(args)

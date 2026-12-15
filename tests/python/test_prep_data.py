@@ -67,6 +67,54 @@ def base_rows():
     ]
 
 
+# Chromosome lengths: Chr1 is short so the region around Chr1:111-113 is clipped at both ends ([1, 10050]).
+FAI = "Chr1\t10050\t6\t50\t51\nChr2\t50000\t20000\t50\t51\nChr3\t50000\t80000\t50\t51\n"
+
+
+def gff_line(chrom, source, typ, start, end, strand, attrs):
+    return "\t".join([chrom, source, typ, str(start), str(end), ".", strand, ".", attrs])
+
+
+# Tiny MSU-style GFF (children may precede their gene line, as in the sorted real file).
+GFF = "\n".join([
+    "##gff-version 3",
+    "##sequence-region Chr1 1 10050",
+    # Derived pipeline windows: never public.
+    gff_line("Chr1", "final_annotation_pipeline", "1kb_upstream", 4000, 4999, "+",
+             "ID=G1:1kb_upstream:0;gene_id=LOC_G1;window_role=upstream;window_bin=1"),
+    gff_line("Chr1", "final_annotation_pipeline", "intergenic", 1, 3999, ".", "ID=intergenic:1"),
+    # LOC_G1 (+): two isoforms; children listed before the gene line.
+    gff_line("Chr1", "MSU_osa1r7", "five_prime_UTR", 5000, 5099, "+", "ID=G1.1.utr5;Parent=LOC_G1.1"),
+    gff_line("Chr1", "MSU_osa1r7", "exon", 5000, 5200, "+", "ID=G1.1.exon.1;Parent=LOC_G1.1"),
+    gff_line("Chr1", "MSU_osa1r7", "exon", 5000, 5900, "+", "ID=G1.2.exon.1;Parent=LOC_G1.2"),
+    gff_line("Chr1", "MSU_osa1r7", "gene", 5000, 6000, "+", "ID=LOC_G1;Name=LOC_G1;Note=expressed%20protein"),
+    gff_line("Chr1", "MSU_osa1r7", "mRNA", 5000, 6000, "+", "ID=LOC_G1.1;Parent=LOC_G1;Name=LOC_G1.1"),
+    gff_line("Chr1", "MSU_osa1r7", "mRNA", 5000, 5900, "+", "ID=LOC_G1.2;Parent=LOC_G1;Name=LOC_G1.2"),
+    gff_line("Chr1", "MSU_osa1r7", "CDS", 5100, 5200, "+", "ID=G1.1.cds.1;Parent=LOC_G1.1"),
+    gff_line("Chr1", "MSU_osa1r7", "CDS", 5100, 5900, "+", "ID=G1.2.cds.1;Parent=LOC_G1.2"),
+    gff_line("Chr1", ".", "intron", 5201, 5499, "+", "Parent=LOC_G1.1"),
+    gff_line("Chr1", "MSU_osa1r7", "CDS", 5500, 5800, "+", "ID=G1.1.cds.2;Parent=LOC_G1.1"),
+    gff_line("Chr1", "MSU_osa1r7", "exon", 5500, 6000, "+", "ID=G1.1.exon.2;Parent=LOC_G1.1"),
+    gff_line("Chr1", "MSU_osa1r7", "three_prime_UTR", 5801, 6000, "+", "ID=G1.1.utr3;Parent=LOC_G1.1"),
+    gff_line("Chr1", "final_annotation_pipeline", "1kb_downstream", 6001, 7000, "+",
+             "ID=G1:1kb_downstream:1;gene_id=LOC_G1;window_role=downstream;window_bin=1"),
+    # LOC_G2 (-): starts inside the region, ends past the chromosome end used for clipping -> kept whole.
+    gff_line("Chr1", "MSU_osa1r7", "gene", 10040, 12000, "-", "ID=LOC_G2;Name=LOC_G2"),
+    gff_line("Chr1", "MSU_osa1r7", "mRNA", 10040, 12000, "-", "ID=LOC_G2.1;Parent=LOC_G2"),
+    gff_line("Chr1", "MSU_osa1r7", "exon", 10040, 12000, "-", "ID=G2.exon;Parent=LOC_G2.1"),
+    gff_line("Chr1", "MSU_osa1r7", "CDS", 10040, 12000, "-", "ID=G2.cds;Parent=LOC_G2.1"),
+    # Chr3 region is [1, 10319]: LOC_G3 touches the last base (kept), LOC_G4 starts one past it (dropped).
+    gff_line("Chr3", "MSU_osa1r7", "gene", 10319, 10400, "-", "ID=LOC_G3;Name=LOC_G3"),
+    gff_line("Chr3", "MSU_osa1r7", "mRNA", 10319, 10400, "-", "ID=LOC_G3.1;Parent=LOC_G3"),
+    gff_line("Chr3", "MSU_osa1r7", "exon", 10319, 10400, "-", "ID=G3.exon;Parent=LOC_G3.1"),
+    gff_line("Chr3", "MSU_osa1r7", "gene", 10320, 10500, "+", "ID=LOC_G4;Name=LOC_G4"),
+    gff_line("Chr3", "MSU_osa1r7", "mRNA", 10320, 10500, "+", "ID=LOC_G4.1;Parent=LOC_G4"),
+    gff_line("Chr3", "MSU_osa1r7", "exon", 10320, 10500, "+", "ID=G4.exon;Parent=LOC_G4.1"),
+    # A chromosome with no loci.
+    gff_line("Chr9", "MSU_osa1r7", "gene", 1, 500, "+", "ID=LOC_G9;Name=LOC_G9"),
+]) + "\n"
+
+
 @pytest.fixture
 def inputs(tmp_path):
     nonref_seq = "C" * 10 + "TAA" + "G" * 10                      # window 23 bp, TSD at 11..13
@@ -88,6 +136,8 @@ def inputs(tmp_path):
     (d / "traces.tsv").write_text("trace_path\tline\tstudent\tsheet_notes\texpected_status\tentry_id\n"
                                   "x/RIL1_F.ab1\tRIL1\tAlice\ttracebad\texcised_clean\tPop1|RIL1|Chr1:111-113\n")
     (d / "mping.fa").write_text(f">mPing\n{MPING}\n")
+    (d / "genome.fa.fai").write_text(FAI)
+    (d / "genes.gff3").write_text(GFF)
     return d, tmp_path / "out"
 
 
@@ -95,6 +145,7 @@ def run(d, out, *extra):
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--sites", d / "sites.tsv", "--windows", d / "windows.fa",
          "--features", d / "features.tsv", "--traces", d / "traces.tsv", "--mping", d / "mping.fa",
+         "--gff", d / "genes.gff3", "--fai", d / "genome.fa.fai",
          "--public-out", out / "public", "--private-out", out / "private", *extra],
         capture_output=True, text=True)
 
@@ -114,7 +165,7 @@ def test_public_output_has_no_answers(inputs):
     r = run(d, out)
     assert r.returncode == 0, r.stderr
     files = list((out / "public").rglob("*.json"))
-    assert len(files) == 6   # index, manifest, mping, 3 loci
+    assert len(files) == 9   # index, manifest, mping, 3 loci, 3 regions
     for f in files:
         text = f.read_text()
         assert not FORBIDDEN & set(all_keys(json.loads(text))), f
@@ -390,3 +441,121 @@ def test_unused_features_and_unmatched_traces_are_logged(inputs):
     assert r.returncode == 0, r.stderr
     assert "1 feature rows for loci not in sites" in r.stdout
     assert "1 with entry_id not in sites" in r.stdout and "1 without entry_id" in r.stdout
+
+
+def region(out, stem):
+    return json.loads((out / "public" / "regions" / f"{stem}.json").read_text())
+
+
+def test_region_files_written_for_every_locus(inputs):
+    d, out = inputs
+    r = run(d, out)
+    assert r.returncode == 0, r.stderr
+    names = sorted(p.name for p in (out / "public" / "regions").glob("*.json"))
+    assert names == ["Chr1_111-113.json", "Chr2_214-643.json", "Chr3_311-319.json"]
+    assert "regions: 3 loci" in r.stdout
+
+
+def test_region_clipped_to_chromosome_and_site_recorded(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    r1 = region(out, "Chr1_111-113")
+    assert (r1["locusId"], r1["chrom"], r1["assembly"]) == ("Chr1:111-113", "Chr1", "MSU7")
+    assert (r1["regionStart"], r1["regionEnd"]) == (1, 10050)   # 111-10000 and 113+10000 both clipped
+    assert r1["site"] == {"start": 111, "end": 113}
+    r2 = region(out, "Chr2_214-643")
+    assert (r2["regionStart"], r2["regionEnd"]) == (1, 10643)
+    assert r2["site"] == {"start": 214, "end": 643}   # reference site: element span
+
+
+def test_region_genes_overlap_strand_and_whole_extent(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    genes = region(out, "Chr1_111-113")["genes"]
+    assert [(g["id"], g["strand"], g["start"], g["end"]) for g in genes] == [
+        ("LOC_G1", "+", 5000, 6000), ("LOC_G2", "-", 10040, 12000)]   # LOC_G2 kept whole past regionEnd
+    assert genes[1]["transcripts"] == [{"id": "LOC_G2.1", "start": 10040, "end": 12000, "exons": [[10040, 12000]],
+                                        "cds": [[10040, 12000]], "fivePrimeUtr": [], "threePrimeUtr": [],
+                                        "introns": []}]
+    g3 = region(out, "Chr3_311-319")["genes"]
+    assert [g["id"] for g in g3] == ["LOC_G3"]   # touches regionEnd (inclusive); LOC_G4 starts one past it
+
+
+def test_region_children_linked_to_their_transcript(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    g1 = region(out, "Chr1_111-113")["genes"][0]
+    assert g1["transcripts"] == [
+        {"id": "LOC_G1.1", "start": 5000, "end": 6000, "exons": [[5000, 5200], [5500, 6000]],
+         "cds": [[5100, 5200], [5500, 5800]], "fivePrimeUtr": [[5000, 5099]], "threePrimeUtr": [[5801, 6000]],
+         "introns": [[5201, 5499]]},
+        {"id": "LOC_G1.2", "start": 5000, "end": 5900, "exons": [[5000, 5900]], "cds": [[5100, 5900]],
+         "fivePrimeUtr": [], "threePrimeUtr": [], "introns": []},
+    ]
+
+
+def test_region_without_genes_is_still_written(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    assert region(out, "Chr2_214-643")["genes"] == []
+
+
+def test_region_excludes_derived_types_and_extra_attributes(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    for f in (out / "public" / "regions").glob("*.json"):
+        text = f.read_text()
+        for bad in ("intergenic", "kb_upstream", "kb_downstream", "window_", "Note", "expressed"):
+            assert bad not in text, (f, bad)
+
+
+def test_region_output_is_deterministic(inputs, tmp_path):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    # Shuffle the GFF body (headers first): output must not depend on row order.
+    lines = GFF.splitlines()
+    body = [l for l in lines if not l.startswith("#")]
+    (d / "genes.gff3").write_text("\n".join([*lines[:2], *reversed(body)]) + "\n")
+    out2 = tmp_path / "out2"
+    assert run(d, out2).returncode == 0
+    for f in sorted((out / "public" / "regions").glob("*.json")):
+        assert f.read_text() == (out2 / "public" / "regions" / f.name).read_text(), f.name
+
+
+def test_region_chrom_missing_from_fai_fails(inputs):
+    d, out = inputs
+    (d / "genome.fa.fai").write_text(FAI.replace("Chr3\t", "Chr30\t"))
+    r = run(d, out)
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "Chr3" in r.stderr and "fai" in r.stderr
+
+
+def test_missing_gff_input_fails(inputs):
+    d, out = inputs
+    (d / "genes.gff3").unlink()
+    r = run(d, out)
+    assert r.returncode != 0 and "Missing input" in r.stderr and "genes.gff3" in r.stderr
+
+
+def test_stale_region_file_is_refused(inputs):
+    d, out = inputs
+    assert run(d, out).returncode == 0
+    (out / "public" / "regions" / "Chr99_1-3.json").write_text("{}")
+    r = run(d, out)
+    assert r.returncode != 0 and "Chr99_1-3.json" in r.stderr
+
+
+@pytest.mark.parametrize("old, new, what", [
+    ("ID=LOC_G1;Name=LOC_G1;Note=expressed%20protein", "Name=LOC_G1;Note=expressed%20protein", "ID"),
+    ("ID=LOC_G1.2;Parent=LOC_G1;Name=LOC_G1.2", "ID=LOC_G1.2;Name=LOC_G1.2", "Parent"),
+    ("ID=LOC_G1.2;Parent=LOC_G1;Name=LOC_G1.2", "Parent=LOC_G1;Name=LOC_G1.2", "ID"),
+    ("ID=G1.1.cds.1;Parent=LOC_G1.1", "ID=G1.1.cds.1", "Parent"),
+])
+def test_gff_missing_id_or_parent_is_a_clean_error_with_line_number(inputs, old, new, what):
+    d, out = inputs
+    gff = d / "genes.gff3"
+    line_no = next(i for i, l in enumerate(gff.read_text().splitlines(), start=1) if old in l)
+    replace_in(gff, old, new)
+    r = run(d, out)
+    assert r.returncode != 0
+    assert f"line {line_no}" in r.stderr and f"no {what}" in r.stderr, r.stderr
+    assert "Traceback" not in r.stderr

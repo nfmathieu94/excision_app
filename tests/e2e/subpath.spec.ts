@@ -9,6 +9,10 @@ test("works when served under /excision_app/", async ({ page }) => {
   await expect.poll(() => tracePixels(page.getByTestId("chromatogram"))).toBeGreaterThan(2000);
   await expect(page.getByTestId("alignment")).toBeVisible();
   await expect(page.getByTestId("site-summary")).toContainText("Chr1:39904180-39904182");
+  // The region file is fetched under the sub-path too.
+  await expect(page.getByTestId("genome-browser")).toBeVisible();
+  await expect(page.getByTestId("site-marker")).toBeVisible();
+  await expect(page.getByTestId("region-error")).toHaveCount(0);
   await page.getByRole("radiogroup", { name: "Your call" }).getByLabel("Deletion footprint").check();
   await page.getByLabel("Explain your reasoning").fill("Fourteen bases are missing across the site.");
   await page.getByRole("button", { name: "Submit my interpretation" }).click();

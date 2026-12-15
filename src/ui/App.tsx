@@ -12,9 +12,10 @@ import {
   type InterpretationAction,
   type InterpretationState,
 } from "@/core/interpretation";
+import { appLocation, locationWorkflow, type LocationAction, type LocationAnswer, type LocationState } from "@/core/locationAnswer";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "@/core/settings";
 import { mottTrim } from "@/core/trim";
-import type { Demo } from "@/core/schema";
+import type { Demo, Region } from "@/core/schema";
 import { analyze } from "@/workers/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,12 +23,13 @@ import { Chromatogram } from "./Chromatogram";
 import { AlignmentView, ALIGNMENT_FLANK } from "./AlignmentView";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { InterpretationPanel } from "./InterpretationPanel";
+import { LocationStep } from "./LocationStep";
 import { LocusPicker, type Selection } from "./LocusPicker";
 import { RevealPanel } from "./RevealPanel";
 import { StepCard } from "./StepCard";
 import { Term } from "./Term";
 import { TraceLoader, type LoadedTrace } from "./TraceLoader";
-import { loadAppData, loadDemoFile, loadLocus, type AppData } from "./data";
+import { loadAppData, loadDemoFile, loadLocus, loadRegion, type AppData } from "./data";
 
 /** Wait this long after the last trim/settings change before re-running the analysis. */
 const ANALYSIS_DEBOUNCE_MS = 200;
@@ -91,7 +93,66 @@ export function App() {
   const locus = entry && locusState?.file === entry.locusFile ? (locusState.locus ?? null) : null;
   const locusError = entry && locusState?.file === entry.locusFile ? (locusState.error ?? null) : null;
 
-  // Step 2-4: the read and the troubleshooting tools.
+  // Step 2: where the site is in the genome (gene models around it), recorded then revealed. One state per site
+  // (entryId): switching sites shows that site's own state, and coming back restores it (a revealed answer stays
+  // locked); the return is logged as "resume".
+  const [regionAttempt, setRegionAttempt] = useState(0);
+  const [regionState, setRegionState] = useState<{ file: string; attempt: number; region?: Region; error?: string } | null>(null);
+  useEffect(() => {
+    if (!entry) return;
+    let alive = true;
+    loadRegion(entry.locusFile).then(
+      (region) => alive && setRegionState({ file: entry.locusFile, attempt: regionAttempt, region }),
+      (e) => alive && setRegionState({ file: entry.locusFile, attempt: regionAttempt, error: errorText(e) }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [entry, regionAttempt]);
+  const regionCurrent = entry && regionState?.file === entry.locusFile && regionState.attempt === regionAttempt ? regionState : null;
+  const region = regionCurrent?.region ?? null;
+  const regionError = regionCurrent?.error ?? null;
+  type LocEntry = { state: LocationState; error: string | null };
+  const [locByEntry, setLocByEntry] = useState<ReadonlyMap<string, LocEntry>>(() => new Map());
+  const locCurrent: LocEntry = (entry && locByEntry.get(entry.entryId)) || { state: locationWorkflow.initial(), error: null };
+  /** Entering a site whose location answer was already submitted: log the return visit. */
+  const visitLocation = (entryId: string | undefined) => {
+    if (!entryId) return;
+    setLocByEntry((m) => {
+      const cur = m.get(entryId);
+      if (!cur || cur.state.phase === "evidence") return m;
+      return new Map(m).set(entryId, { state: locationWorkflow.reducer(cur.state, { type: "resume" }), error: null });
+    });
+  };
+  // Location actions come only from event handlers (no async callbacks), so the render's state is current.
+  const actLocation = (...actions: LocationAction[]) => {
+    if (!entry) return;
+    const id = entry.entryId;
+    try {
+      const state = actions.reduce(locationWorkflow.reducer, locCurrent.state);
+      setLocByEntry((m) => new Map(m).set(id, { state, error: null }));
+    } catch (e) {
+      if (!(e instanceof InterpretationError)) throw e;
+      const error = e.message;
+      setLocByEntry((m) => new Map(m).set(id, { ...locCurrent, error }));
+    }
+  };
+  const submitLocation = (answer: LocationAnswer, justification: string) => {
+    if (!region) return;
+    // The app's location is computed only now, after the student has committed.
+    actLocation({ type: "submit", answer, justification }, { type: "reveal", app: appLocation(region) });
+  };
+  const loc = locCurrent.state;
+  const locationStatus =
+    loc.phase === "revealed"
+      ? loc.reconciliation
+        ? "Your location reconciliation was saved. Use Finish the location step when you are ready."
+        : "Your location answer was saved. The app's location is shown below it."
+      : loc.phase === "complete"
+        ? "Location step finished. Your final location is saved."
+        : "";
+
+  // Steps 3-5: the read and the troubleshooting tools.
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,7 +170,7 @@ export function App() {
       return [...log, { n: log.length + 1, tool, detail }];
     });
 
-  // Steps 5-6: interpretation. Every transition goes through `act`, which reads the latest state from a ref (no
+  // Steps 6-7: interpretation. Every transition goes through `act`, which reads the latest state from a ref (no
   // stale closures: the async analysis callback and event handlers may interleave).
   const [interp, setInterpState] = useState<InterpretationState>(initialInterpretation);
   const interpRef = useRef(interp);
@@ -120,6 +181,19 @@ export function App() {
   };
   const resetInterpretation = () => {
     setInterp(initialInterpretation());
+    setInterpError(null);
+  };
+  // One interpretation per site + read (entryId|sha256). Switching saves the current one and restores the next
+  // (a revealed call stays locked; the return is logged as "resume"); a new pair starts afresh.
+  const savedInterps = useRef(new Map<string, InterpretationState>());
+  const interpKey = useRef<string | null>(null);
+  const switchInterpretation = (entryId: string | undefined, sha256: string | undefined) => {
+    const next = `${entryId ?? ""}|${sha256 ?? ""}`;
+    if (next === interpKey.current) return;
+    if (interpKey.current !== null) savedInterps.current.set(interpKey.current, interpRef.current);
+    interpKey.current = next;
+    const saved = savedInterps.current.get(next);
+    setInterp(saved && saved.phase !== "evidence" ? interpretationReducer(saved, { type: "resume" }) : initialInterpretation());
     setInterpError(null);
   };
   /** Apply one or more actions atomically; returns false (and shows the message) on an InterpretationError. */
@@ -177,7 +251,8 @@ export function App() {
   const changeSelection = (s: Selection) => {
     setSelection(s);
     if (s.entryId !== selection.entryId) {
-      resetInterpretation();
+      visitLocation(s.entryId);
+      switchInterpretation(s.entryId, file?.info.sha256);
       setForceOrientation(undefined);
     }
   };
@@ -192,14 +267,17 @@ export function App() {
       const trace = parseAbif(buf, fileName);
       const sha256 = await sha256Hex(buf);
       if (id !== fileRequest.current) return;
-      if (opts.select) setSelection(opts.select);
+      if (opts.select) {
+        setSelection(opts.select);
+        if (opts.select.entryId !== selection.entryId) visitLocation(opts.select.entryId);
+      }
       setFile({ trace, info: { fileName, sha256, bases: trace.bases.length, sampleName: trace.sampleName, ...(opts.demoId ? { demoId: opts.demoId } : {}) } });
       setTrim(mottTrim(trace.quals, settings.trimCutoff));
       setForceOrientation(undefined);
       setShowSecondary(false);
       setToolLog([]);
       setFileError(null);
-      resetInterpretation();
+      switchInterpretation(opts.select?.entryId ?? selection.entryId, sha256);
     } catch (e) {
       if (id !== fileRequest.current) return;
       if (!(e instanceof AbifError)) console.error(e);
@@ -263,19 +341,21 @@ export function App() {
           ? "Finished. Your final call is saved."
           : "";
 
-  // On reveal, move focus (and the view) to the step-6 heading.
-  const step6Heading = useRef<HTMLHeadingElement>(null);
+  // On reveal, move focus (and the view) to the step-7 heading.
+  const step7Heading = useRef<HTMLHeadingElement>(null);
   const prevPhase = useRef(interp.phase);
+  const lastAction = interp.log.at(-1)?.action;
   useEffect(() => {
     const prev = prevPhase.current;
     prevPhase.current = interp.phase;
-    if (interp.phase !== "revealed" || prev === "revealed") return;
-    const h = step6Heading.current;
+    // Not when a revealed call is restored on returning to a site/read (last action "resume").
+    if (interp.phase !== "revealed" || prev === "revealed" || lastAction !== "reveal") return;
+    const h = step7Heading.current;
     if (!h) return;
     h.focus({ preventScroll: true });
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     h.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
-  }, [interp.phase]);
+  }, [interp.phase, lastAction]);
 
   return (
     <div className="app-shell min-h-dvh">
@@ -293,6 +373,9 @@ export function App() {
         <p data-testid="interpretation-status" role="status" aria-live="polite" className="sr-only">
           {statusMessage}
         </p>
+        <p data-testid="location-status" role="status" aria-live="polite" className="sr-only">
+          {locationStatus}
+        </p>
         {dataError && (
           <Alert variant="destructive">
             <AlertTitle>The site data could not be loaded</AlertTitle>
@@ -308,12 +391,32 @@ export function App() {
           )}
         </StepCard>
 
-        <StepCard n={2} title="Open your sequencing file" state={file ? "done" : "active"} lede="The .ab1 file from the sequencing facility for this RIL and site.">
+        <StepCard
+          n={2}
+          title="Where is the site in the genome?"
+          state={!entry ? "todo" : loc.phase === "complete" ? "done" : "active"}
+          lede="The rice gene models around your site. Work out where the site lies relative to the genes before you see the app's answer."
+        >
+          <LocationStep
+            entryId={entry?.entryId ?? ""}
+            onRetryRegion={() => setRegionAttempt((n) => n + 1)}
+            hasSite={entry !== null}
+            region={region}
+            regionError={regionError}
+            state={loc}
+            error={locCurrent.error}
+            onSubmit={submitLocation}
+            onReconcile={(text, final) => actLocation({ type: "reconcile", text, final })}
+            onComplete={() => actLocation({ type: "complete" })}
+          />
+        </StepCard>
+
+        <StepCard n={3} title="Open your sequencing file" state={file ? "done" : "active"} lede="The .ab1 file from the sequencing facility for this RIL and site.">
           <TraceLoader demos={data?.demos ?? []} loaded={file?.info ?? null} error={fileError} busy={busy} onFile={openFile} onDemo={openDemo} />
         </StepCard>
 
         <StepCard
-          n={3}
+          n={4}
           title="Inspect the chromatogram"
           state={file ? "active" : "todo"}
           lede={
@@ -338,12 +441,12 @@ export function App() {
               </p>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">Open a file or an example in step 2 to see its chromatogram.</p>
+            <p className="text-sm text-muted-foreground">Open a file or an example in step 3 to see its chromatogram.</p>
           )}
         </StepCard>
 
         <StepCard
-          n={4}
+          n={5}
           title="Compare with the expected sequences"
           state={result ? "active" : "todo"}
           lede={
@@ -397,7 +500,7 @@ export function App() {
                 </Button>
                 <span className="text-xs text-muted-foreground">
                   Strand: {forceOrientation ? `${forceOrientation} (you chose)` : `${result.best?.orientation ?? "—"} (app chose)`}. To
-                  change the trim, use step 3.
+                  change the trim, use step 4.
                 </span>
               </div>
               <AlignmentView result={result} chrom={locus?.chrom ?? ""} showSecondary={showSecondary} maxSecondaryRatio={settings.maxSecondaryRatio} />
@@ -419,7 +522,7 @@ export function App() {
           {ready && <AdvancedSettings settings={settings} onChange={changeSettings} error={null} />}
         </StepCard>
 
-        <StepCard n={5} title="Your interpretation" state={interp.phase === "evidence" ? (ready ? "active" : "todo") : "done"} lede="Decide what happened at this site before you see the app's answer.">
+        <StepCard n={6} title="Your interpretation" state={interp.phase === "evidence" ? (ready ? "active" : "todo") : "done"} lede="Decide what happened at this site before you see the app's answer.">
           <InterpretationPanel
             key={`${file?.info.sha256 ?? ""}|${entry?.entryId ?? ""}|${interp.phase === "evidence" ? interp.log.length : "locked"}`}
             state={interp}
@@ -434,14 +537,16 @@ export function App() {
             onRetry={() => setAttempt((n) => n + 1)}
             onStartOver={resetInterpretation}
           />
-          {interp.phase !== "evidence" && (
+          {/* Before the reveal only: once the automatic call is shown, the student's call is locked. A new site or
+              read still resets it automatically. */}
+          {interp.phase === "submitted" && (
             <Button variant="ghost" size="sm" onClick={resetInterpretation}>
               Start over
             </Button>
           )}
         </StepCard>
 
-        <StepCard n={6} headingRef={step6Heading} title="Compare with the automatic analysis" state={revealed ? "active" : "todo"} lede="The app's own call, the evidence it used, and where you agree or differ.">
+        <StepCard n={7} headingRef={step7Heading} title="Compare with the automatic analysis" state={revealed ? "active" : "todo"} lede="The app's own call, the evidence it used, and where you agree or differ.">
           {revealed ? (
             <RevealPanel
               key={`${file?.info.sha256 ?? ""}|${entry?.entryId ?? ""}`}
@@ -455,7 +560,7 @@ export function App() {
               onComplete={() => act({ type: "complete" })}
             />
           ) : (
-            <p className="text-sm text-muted-foreground">Locked until you submit your interpretation in step 5.</p>
+            <p className="text-sm text-muted-foreground">Locked until you submit your interpretation in step 6.</p>
           )}
         </StepCard>
       </main>

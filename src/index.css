@@ -72,6 +72,7 @@
     --input: oklch(0.85 0.02 85);
     --ring: oklch(0.6 0.11 152);
     --tsd: oklch(0.9 0.15 95);
+    --tsd-foreground: oklch(0.3 0.05 70);
     --tsd-edge: oklch(0.72 0.16 80);
     --mismatch: oklch(0.86 0.09 25);
     --ins: oklch(0.86 0.08 245);
@@ -114,7 +115,9 @@
     --border: oklch(1 0 0 / 13%);
     --input: oklch(1 0 0 / 17%);
     --ring: oklch(0.6 0.11 152);
-    --tsd: oklch(0.55 0.12 90);
+    /* L 0.5: ≥ 4.5:1 for light text on the highlight (tests/unit/contrast.test.ts). */
+    --tsd: oklch(0.5 0.11 88);
+    --tsd-foreground: oklch(0.97 0.02 90);
     --tsd-edge: oklch(0.8 0.15 90);
     --mismatch: oklch(0.48 0.13 25);
     --ins: oklch(0.47 0.12 250);
@@ -176,6 +179,7 @@
   .step-card:nth-of-type(4) { animation-delay: 180ms; }
   .step-card:nth-of-type(5) { animation-delay: 240ms; }
   .step-card:nth-of-type(6) { animation-delay: 300ms; }
+  .step-card:nth-of-type(7) { animation-delay: 360ms; }
   .step-card[data-state="todo"] .step-num { color: var(--muted-foreground); opacity: 0.55; }
   .step-card[data-state="done"] .step-num { opacity: 0.8; }
   .site-summary { background: color-mix(in oklch, var(--secondary) 45%, transparent); }
@@ -240,10 +244,59 @@
   .aln-swatch[data-kind="deletion"] { background: var(--del); }
   .aln-swatch[data-kind="element"] { color: var(--element); font-style: italic; }
   .aln-swatch[data-kind="uncovered"] { background: transparent; border-style: dashed; }
+
+  /* Genome browser: a field-notebook figure. Gene models in rice green, the site in TSD amber. */
+  .genome-frame {
+    @apply relative max-w-full overflow-hidden rounded-xl border bg-background/80;
+    touch-action: pan-y;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .genome-frame:active { cursor: grabbing; }
+  .genome-frame:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .genome-frame svg text { font-family: var(--font-mono); }
+  .gb-ruler line { stroke: var(--muted-foreground); stroke-width: 1; }
+  .gb-ruler .gb-grid { stroke: var(--grid-line); stroke-width: 1; stroke-dasharray: 2 3; }
+  .gb-ruler text { fill: var(--muted-foreground); font-size: 10px; }
+  .gb-label { fill: var(--foreground); font-size: 11px; font-weight: 600; }
+  .gb-label-off { fill: var(--muted-foreground); font-weight: 400; font-style: italic; }
+  .gb-empty { fill: var(--muted-foreground); font-size: 12px; font-family: var(--font-sans) !important; }
+  .gb-block { outline: none; }
+  .gb-CDS { fill: var(--primary); stroke: color-mix(in oklch, var(--primary) 70%, var(--foreground)); stroke-width: 0.6; }
+  .gb-five_prime_UTR, .gb-three_prime_UTR {
+    fill: color-mix(in oklch, var(--primary) 40%, var(--card));
+    stroke: var(--primary); stroke-width: 0.8;
+  }
+  .gb-exon { fill: var(--card); stroke: var(--primary); stroke-width: 1.2; }
+  .gb-intron { stroke: color-mix(in oklch, var(--foreground) 55%, transparent); stroke-width: 1.25; }
+  .gb-chev { fill: none; stroke: color-mix(in oklch, var(--foreground) 55%, transparent); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+  .gb-hit { fill: transparent; outline: none; }
+  .gb-block:hover, .gb-block:focus-visible { stroke: var(--ring); stroke-width: 2.5; }
+  .gb-hit:hover, .gb-hit:focus-visible { fill: color-mix(in oklch, var(--ring) 18%, transparent); stroke: var(--ring); stroke-width: 1.5; }
+  .gb-site-band { fill: var(--tsd); opacity: 0.55; }
+  .gb-site-line { stroke: var(--tsd-edge); stroke-width: 2; }
+  .gb-site-head { fill: var(--tsd-edge); }
+  .genome-flag-strip { position: relative; height: 1.4rem; margin-bottom: -0.5rem; }
+  .genome-flag {
+    position: absolute; bottom: 0; transform: translateX(-50%); white-space: nowrap;
+    font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; line-height: 1.3rem;
+    padding: 0 0.5rem; border-radius: 999px; color: var(--tsd-foreground);
+    background: var(--tsd); box-shadow: inset 0 0 0 1px var(--tsd-edge);
+  }
+  .genome-flag-off { transform: none; background: var(--muted); color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
+  .genome-tip {
+    position: absolute; z-index: 2; transform: translateX(-50%); pointer-events: none;
+    display: flex; flex-direction: column; gap: 1px; min-width: 10rem; max-width: 15rem;
+    padding: 0.4rem 0.6rem; border-radius: 0.5rem; font-size: 0.72rem; line-height: 1.3;
+    background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border);
+    box-shadow: 0 6px 18px -8px oklch(0 0 0 / 0.35);
+  }
+  .loc-reveal { animation: reveal 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; background: color-mix(in oklch, var(--primary) 7%, var(--card)); }
 }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes reveal { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .step-card, .call-reveal { animation: none; }
+  .step-card, .call-reveal, .loc-reveal { animation: none; }
 }

@@ -44,7 +44,10 @@ export type InterpretationAction =
   | { type: "reconcile"; text: string; finalCall: CallType }
   | { type: "complete" }
   | { type: "editBeforeReveal" }
-  | { type: "reset" };
+  /** Clears the answer. Refused after the reveal (the answer is locked) unless `force`. */
+  | { type: "reset"; force?: boolean }
+  /** The student came back to this site/read: logged, state unchanged. */
+  | { type: "resume" };
 
 export class InterpretationError extends Error {
   constructor(message: string) {
@@ -84,9 +87,14 @@ export function visibleAutomaticCall(s: InterpretationState): AutomaticCall | nu
 }
 
 export function interpretationReducer(s: InterpretationState, a: InterpretationAction): InterpretationState {
-  if (a.type === "reset") return initialInterpretation();
+  if (a.type === "reset") {
+    if ((s.phase === "revealed" || s.phase === "complete") && !a.force) throw new InterpretationError("Your answer is locked once the app's answer has been shown.");
+    return initialInterpretation();
+  }
   const log = [...s.log, { step: s.log.length + 1, action: a.type }];
   switch (a.type) {
+    case "resume":
+      return { ...s, log };
     case "submit": {
       requirePhase(s, "evidence", "submit your call", "you have already submitted it.");
       const justification = requireText(a.justification, "justification");
