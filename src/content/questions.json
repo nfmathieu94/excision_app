@@ -1,0 +1,616 @@
+{
+  "version": 1,
+  "source": "docs/content/guided-questions-draft.md",
+  "parts": [
+    {
+      "id": "A",
+      "title": "Bioinformatics tool cards"
+    },
+    {
+      "id": "B",
+      "title": "Evidence questions"
+    },
+    {
+      "id": "C",
+      "title": "Footprint reflection"
+    },
+    {
+      "id": "D",
+      "title": "Genome context and impact on the host"
+    },
+    {
+      "id": "E",
+      "title": "Test your hypothesis"
+    },
+    {
+      "id": "F",
+      "title": "Wrap-up"
+    },
+    {
+      "id": "X",
+      "title": "Optional"
+    }
+  ],
+  "tools": [
+    {
+      "id": "abif",
+      "step": "2",
+      "name": "AB1 (ABIF) trace file format; basecaller quality scores (Phred scale)",
+      "does": "Reads the base calls, fluorescence traces and per-base quality from the sequencer's file"
+    },
+    {
+      "id": "trim",
+      "step": "3",
+      "name": "Modified Mott quality trimming (as in phred / Staden / Biopython)",
+      "does": "Cuts off the low-quality ends of the read"
+    },
+    {
+      "id": "sw",
+      "step": "4a",
+      "name": "Smith–Waterman local alignment with affine gap penalties (Gotoh)",
+      "does": "Lines up your read with the expected empty site and with the mPing-containing site"
+    },
+    {
+      "id": "muscle",
+      "step": "4b",
+      "name": "MUSCLE (multiple sequence alignment), run in your browser",
+      "does": "Lines up all your reads and both expected sequences together"
+    },
+    {
+      "id": "annotation",
+      "step": "7",
+      "name": "MSU7 rice genome annotation (gene models in GFF3) shown in a genome browser",
+      "does": "Draws the genes around your site"
+    }
+  ],
+  "questions": [
+    {
+      "id": "A-what.abif",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "abif",
+      "text": "Look up this tool or method. In your own words, what problem does it solve?"
+    },
+    {
+      "id": "A-why.abif",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "abif",
+      "text": "Why do you think we use it at this step of the analysis? What could go wrong if we skipped it?"
+    },
+    {
+      "id": "A-alt.abif",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "abif",
+      "text": "Name another tool or method that could do this job. What are the pros and cons of each for this data?"
+    },
+    {
+      "id": "A-what.trim",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "trim",
+      "text": "Look up this tool or method. In your own words, what problem does it solve?"
+    },
+    {
+      "id": "A-why.trim",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "trim",
+      "text": "Why do you think we use it at this step of the analysis? What could go wrong if we skipped it?"
+    },
+    {
+      "id": "A-alt.trim",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "trim",
+      "text": "Name another tool or method that could do this job. What are the pros and cons of each for this data?"
+    },
+    {
+      "id": "A-what.sw",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "sw",
+      "text": "Look up this tool or method. In your own words, what problem does it solve?"
+    },
+    {
+      "id": "A-why.sw",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "sw",
+      "text": "Why do you think we use it at this step of the analysis? What could go wrong if we skipped it?"
+    },
+    {
+      "id": "A-alt.sw",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "sw",
+      "text": "Name another tool or method that could do this job. What are the pros and cons of each for this data?"
+    },
+    {
+      "id": "A-what.muscle",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "muscle",
+      "text": "Look up this tool or method. In your own words, what problem does it solve?"
+    },
+    {
+      "id": "A-why.muscle",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "muscle",
+      "text": "Why do you think we use it at this step of the analysis? What could go wrong if we skipped it?"
+    },
+    {
+      "id": "A-alt.muscle",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "muscle",
+      "text": "Name another tool or method that could do this job. What are the pros and cons of each for this data?"
+    },
+    {
+      "id": "A-what.annotation",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "annotation",
+      "text": "Look up this tool or method. In your own words, what problem does it solve?"
+    },
+    {
+      "id": "A-why.annotation",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "annotation",
+      "text": "Why do you think we use it at this step of the analysis? What could go wrong if we skipped it?"
+    },
+    {
+      "id": "A-alt.annotation",
+      "part": "A",
+      "placement": "tool",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "toolId": "annotation",
+      "text": "Name another tool or method that could do this job. What are the pros and cons of each for this data?"
+    },
+    {
+      "id": "B3-quality",
+      "part": "B",
+      "placement": "step3",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "Scroll along your chromatogram. Where is your read most and least trustworthy, and what did you look at to decide?"
+    },
+    {
+      "id": "B3-trim",
+      "part": "B",
+      "placement": "step3",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "Did you change the trim? Explain your choice, and describe one way a bad trim could mislead the analysis."
+    },
+    {
+      "id": "B4-junction",
+      "part": "B",
+      "placement": "step4a",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "Find the target-site duplication (TSD) in the alignment. Describe in your own words what the sequence looks like around it in your read compared with the two expected sequences."
+    },
+    {
+      "id": "B4-strands",
+      "part": "B",
+      "placement": "step4a",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "If you have more than one read for this site (for example forward and reverse), do they tell the same story? If not, which do you trust more, and why?"
+    },
+    {
+      "id": "B4-msa-vs-pairwise",
+      "part": "B",
+      "placement": "step4b",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "Compare the pairwise alignment with the multiple alignment. Do they place any gaps differently? Why might two alignment methods disagree, and does it change your interpretation?"
+    },
+    {
+      "id": "B5-confidence",
+      "part": "B",
+      "placement": "step5",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "How confident are you in your call (low / medium / high), and what single piece of evidence would most change your mind?"
+    },
+    {
+      "id": "C-compare",
+      "part": "C",
+      "placement": "step6",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterFootprintReveal"
+      },
+      "text": "Did you and the app agree? Whether or not you did, explain what each of you relied on and which evidence you find most convincing."
+    },
+    {
+      "id": "C-mechanism",
+      "part": "C",
+      "placement": "step6",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterFootprintReveal"
+      },
+      "text": "Describe, step by step, what you think happened to the DNA at this site in this RIL's history, starting from the parent that carried mPing."
+    },
+    {
+      "id": "C-fp-origin",
+      "part": "C",
+      "placement": "step6",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterFootprintReveal",
+        "finalCall": [
+          "insertion_footprint",
+          "deletion_footprint",
+          "complex_footprint"
+        ]
+      },
+      "text": "Where might the extra or missing bases have come from? Consider what the cell has to do to repair the DNA after mPing leaves."
+    },
+    {
+      "id": "C-fp-frame",
+      "part": "C",
+      "placement": "step6",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterFootprintReveal",
+        "finalCall": [
+          "insertion_footprint",
+          "deletion_footprint",
+          "complex_footprint"
+        ]
+      },
+      "text": "How many bases were gained or lost? Why might that number matter if the site turns out to be inside a gene?"
+    },
+    {
+      "id": "C-pe-meaning",
+      "part": "C",
+      "placement": "step6",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterFootprintReveal",
+        "finalCall": [
+          "precise_excision"
+        ]
+      },
+      "text": "What does it mean for the DNA sequence that the site now looks like it did before mPing arrived? Is the site truly \"back to normal\"? Think about what else could differ from the original ancestor."
+    },
+    {
+      "id": "C-ui-why",
+      "part": "C",
+      "placement": "step6",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterFootprintReveal",
+        "finalCall": [
+          "unchanged_insertion"
+        ]
+      },
+      "text": "The site was flagged as a candidate excision, yet your read suggests mPing is still there. Propose at least two explanations (biological or technical) for this."
+    },
+    {
+      "id": "C-inc-next",
+      "part": "C",
+      "placement": "step6",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterFootprintReveal",
+        "finalCall": [
+          "inconclusive"
+        ]
+      },
+      "text": "What prevented a clear answer? What would you do in the lab or in the analysis to resolve it?"
+    },
+    {
+      "id": "D-gene",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal"
+      },
+      "text": "Look up the gene(s) nearest your site. What is known about what the gene does, and how confident is that annotation (for example, \"expressed protein\" versus a well-studied gene)?"
+    },
+    {
+      "id": "D-hypothesis",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal"
+      },
+      "text": "State a hypothesis about how the change at this site could affect the rice plant. Be specific: which gene, what molecular change (amount of RNA, protein sequence, timing, tissue…), and what trait you might see."
+    },
+    {
+      "id": "D-cds",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal",
+        "finalCategory": [
+          "CDS"
+        ]
+      },
+      "text": "Using the number of bases gained or lost (or none), predict what happens to the protein. Would you expect a small change or a drastic one? Why?"
+    },
+    {
+      "id": "D-utr",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal",
+        "finalCategory": [
+          "five_prime_UTR",
+          "three_prime_UTR"
+        ]
+      },
+      "text": "UTRs are not translated. What could a change here still affect? Look up what 5′ and 3′ UTRs do."
+    },
+    {
+      "id": "D-intron",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal",
+        "finalCategory": [
+          "intron"
+        ]
+      },
+      "text": "Introns are spliced out. Give at least two ways a change in an intron could still matter."
+    },
+    {
+      "id": "D-flank",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal",
+        "finalCategory": [
+          "1kb_upstream",
+          "1kb_downstream",
+          "2kb_upstream",
+          "2kb_downstream",
+          "3kb_upstream",
+          "3kb_downstream",
+          "4kb_upstream",
+          "4kb_downstream",
+          "5kb_upstream",
+          "5kb_downstream"
+        ]
+      },
+      "text": "What kinds of DNA elements live near the start or end of genes? How could a change here alter when, where, or how much the gene is expressed?"
+    },
+    {
+      "id": "D-intergenic",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal",
+        "finalCategory": [
+          "intergenic"
+        ]
+      },
+      "text": "Is this site \"junk\"? Argue for and against. Consider elements a gene-model track may not show (enhancers, non-coding RNAs, chromatin structure, other transposons) and effects on genes further away."
+    },
+    {
+      "id": "D-pe-impact",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal",
+        "finalCall": [
+          "precise_excision"
+        ]
+      },
+      "text": "If the sequence is restored, what does that imply about the plant compared with its parent that carried mPing here? Could there be any lasting effect?"
+    },
+    {
+      "id": "D-ui-impact",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal",
+        "finalCall": [
+          "unchanged_insertion"
+        ]
+      },
+      "text": "Hypothesise how an mPing copy at this position might affect the nearby gene(s) compared with a site where it has left."
+    },
+    {
+      "id": "D-inc-impact",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal",
+        "finalCall": [
+          "inconclusive"
+        ]
+      },
+      "text": "Hypothesise the impact under each possible outcome you could not rule out."
+    },
+    {
+      "id": "E-experiment",
+      "part": "E",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal"
+      },
+      "text": "Propose an experiment to test your hypothesis from D-hypothesis. Include:\n- what you would measure, and in which tissue/condition;\n- which plants you would compare (think about lines with and without the excision, the parents, other RILs);\n- what controls you need;\n- what result would support your hypothesis, and what result would reject it."
+    },
+    {
+      "id": "E-confirm",
+      "part": "E",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal"
+      },
+      "text": "How would you confirm the footprint itself is real (not a sequencing or PCR artifact) before investing in the experiment above?"
+    },
+    {
+      "id": "E-limits",
+      "part": "E",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal"
+      },
+      "text": "What is one reason your experiment might give a misleading answer, and how could you guard against it?"
+    },
+    {
+      "id": "F-uncertainty",
+      "part": "F",
+      "placement": "wrapup",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "List the main sources of uncertainty in your analysis, from the sequencer to the gene annotation. Which one worries you most?"
+    },
+    {
+      "id": "F-automation",
+      "part": "F",
+      "placement": "wrapup",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "The app made an automatic call. When should a scientist trust or overrule an automated tool? Use your own site as an example."
+    },
+    {
+      "id": "F-next",
+      "part": "F",
+      "placement": "wrapup",
+      "kind": "required",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "If you could add one more piece of data to this analysis (another read, a parent's sequence, RNA, a different tool…), what would it be and why?"
+    },
+    {
+      "id": "X-peers",
+      "part": "X",
+      "placement": "optional",
+      "kind": "optional",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "Other students may have analysed the same site in different RILs. How would you combine everyone's results, and what could differences between RILs tell you?"
+    },
+    {
+      "id": "X-parents",
+      "part": "X",
+      "placement": "optional",
+      "kind": "optional",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "The expected sequences were built from the parents' known DNA differences. Why is that better than using the reference genome alone? What could go wrong if a parent's listed difference is wrong?"
+    },
+    {
+      "id": "X-mping",
+      "part": "X",
+      "placement": "optional",
+      "kind": "optional",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "Look up mPing and the transposons that move it. Why might a jumping element that is still active be useful to study, for basic science or for breeding?"
+    },
+    {
+      "id": "X-creative",
+      "part": "X",
+      "placement": "optional",
+      "kind": "optional",
+      "showWhen": {
+        "when": "always"
+      },
+      "text": "Draw (or describe) a diagram of your site before mPing arrived, with mPing, and after it left."
+    }
+  ]
+}
