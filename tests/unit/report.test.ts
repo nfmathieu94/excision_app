@@ -320,3 +320,39 @@ describe("review hardening", () => {
     expect(MAX_REPORT_FILE_BYTES).toBe(5 * 1024 * 1024);
   });
 });
+
+describe("optional multiple alignment (msa)", () => {
+  const a = analyseDemo("demo-1");
+  const MSA = {
+    tool: "MUSCLE" as const,
+    version: "5.2.linux32",
+    package: "biowasm muscle/5.1.0",
+    sequences: ["expected_empty", "expected_mPing_plus", "expected_mPing_minus", "read1_R_demo-1"],
+    excerpt: "MUSCLE multiple alignment, TSD ± 30 columns\nempty     ACGTAA\nTSD          ^^^",
+  };
+  const without = buildReport(site([readWork(a, SHA_R, interp("precise_excision", a.result))]), meta(a));
+  const withMsa = buildReport(site([readWork(a, SHA_R, interp("precise_excision", a.result))]), meta(a, { msa: MSA }));
+
+  it("is absent unless given, so reports stay version 1 and old reports still parse", () => {
+    expect("msa" in without).toBe(false);
+    expect(without.version).toBe(1);
+    const back = parseReport(reportToJson(without));
+    expect(back.ok).toBe(true);
+    expect(Object.keys(JSON.parse(reportToJson(without)))).not.toContain("msa");
+  });
+
+  it("round-trips between reads and location when given", () => {
+    expect(withMsa.msa).toEqual(MSA);
+    const json = reportToJson(withMsa);
+    expect(Object.keys(JSON.parse(json))).toEqual(["schema", "version", "generatedAt", "example", "app", "data", "student", "site", "reads", "msa", "location"]);
+    const back = parseReport(json);
+    expect(back.ok && back.report.msa).toEqual(MSA);
+  });
+
+  it("rejects unknown fields and oversized excerpts", () => {
+    const raw = JSON.parse(reportToJson(withMsa));
+    expect(parseReport({ ...raw, msa: { ...raw.msa, extra: 1 } }).ok).toBe(false);
+    expect(parseReport({ ...raw, msa: { ...raw.msa, excerpt: "x".repeat(20_001) } }).ok).toBe(false);
+    expect(parseReport({ ...raw, msa: { ...raw.msa, tool: "ClustalW" } }).ok).toBe(false);
+  });
+});

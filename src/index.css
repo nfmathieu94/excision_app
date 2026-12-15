@@ -245,6 +245,22 @@
   .aln-swatch[data-kind="element"] { color: var(--element); font-style: italic; }
   .aln-swatch[data-kind="uncovered"] { background: transparent; border-style: dashed; }
 
+  /* Multiple alignment: same colours as the pairwise view, but per cell (every row is compared with the empty site). */
+  /* Cover the scroll box padding left of the sticky labels, so scrolled bases do not peek out there. */
+  .msa-labels { box-shadow: -0.75rem 0 0 var(--card); }
+  .msa-labels > span { text-align: left; white-space: nowrap; }
+  .msa-labels > span[data-role="read"] { color: var(--foreground); }
+  .msa-cell[data-tsd] { background: var(--tsd); box-shadow: inset 0 -3px 0 var(--tsd-edge); }
+  .msa-cell[data-kind="mismatch"] { background: var(--mismatch); font-weight: 700; }
+  .msa-cell[data-kind="insertion"]:not([data-element]):not([data-tsd]) { background: var(--ins); font-weight: 700; }
+  .msa-cell[data-kind="deletion"] { background: var(--del); font-weight: 700; }
+  .msa-cell[data-element] { color: var(--element); font-style: italic; }
+  .msa-cell[data-kind="gap"] { color: var(--muted-foreground); opacity: 0.5; }
+  .msa-col .aln-mark[data-differs] { color: var(--destructive); font-weight: 700; }
+  .msa-collapsed { width: 7ch; }
+  .msa-collapsed > span { font-size: 0.62rem; color: var(--element); font-style: italic; border-inline: 1px dashed var(--border); }
+  .msa-collapsed > span.aln-tick, .msa-collapsed > span:last-child { border: 0; }
+
   /* Genome browser: a field-notebook figure. Gene models in rice green, the site in TSD amber. */
   .genome-frame {
     @apply relative max-w-full overflow-hidden rounded-xl border bg-background/80;

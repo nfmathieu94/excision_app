@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { APP_NAME } from "@/core/meta";
 import { AbifError, parseAbif, sha256Hex, type Trace } from "@/core/abif";
 import type { BaseRange } from "@/core/chromatogram";
@@ -39,7 +39,9 @@ import {
   type SiteWork,
   type ToolLogEntry,
 } from "@/core/persistence";
-import { alignmentExcerpt, buildReport, MAX_REPORT_FILE_BYTES, parseReport, siteInfo, type ReportV1 } from "@/core/report";
+import { msaRowSource, frozenRequest } from "@/core/msaEvidence";
+import { buildMsaInput, type MsaInput, type MsaReadSource } from "@/core/msaInput";
+import { alignmentExcerpt, buildReport, MAX_REPORT_FILE_BYTES, parseReport, siteInfo, type ReportMsa, type ReportV1 } from "@/core/report";
 import { CALL_INFO } from "@/core/presentation";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "@/core/settings";
 import { mottTrim } from "@/core/trim";
@@ -60,6 +62,7 @@ import { TraceLoader, type LoadedTrace } from "./TraceLoader";
 import { loadAppData, loadDemoFile, loadLocus, loadManifest, loadRegion, type AppData, type Manifest } from "./data";
 import { chromatogramSnapshot } from "./chromatogramSnapshot";
 import { ReportView } from "./ReportView";
+import { MsaView } from "./MsaView";
 
 /** Wait this long after the last trim/settings change before re-running the analysis. */
 const ANALYSIS_DEBOUNCE_MS = 200;
@@ -129,9 +132,13 @@ export function App() {
   const [frozen, setFrozen] = useState<ReadonlyMap<string, ReadEvidence>>(() => frozenEvidence(initial.work));
   /** The junction highlight at each read's reveal (memory only: needs the analysis), so the report picture matches the frozen trim. */
   const frozenHighlights = useRef(new Map<string, BaseRange | undefined>());
+  /** Reads (entryId|sha256) whose MSA row already holds the analysis made on their frozen evidence (memory only). */
+  const msaFrozen = useRef(new Set<string>());
   const freezeEvidence = (key: string | null, ev: ReadEvidence, result: CallResult) => {
     if (key === null) return;
     if (!frozenHighlights.current.has(key)) frozenHighlights.current.set(key, junctionHighlight(result));
+    // The analysis revealed now is the one already in the MSA (the request matched this evidence).
+    msaFrozen.current.add(key);
     setFrozen((m) => (m.has(key) ? m : new Map(m).set(key, ev)));
   };
 
@@ -348,6 +355,20 @@ export function App() {
     [file, entry, locus, data, settings, trim, forceOrientation],
   );
   const [analysis, setAnalysis] = useState<AnalysisState | null>(null);
+  // Multiple alignment (step 4): the latest analysis of every read opened this session, per site (entryId →
+  // sha256 → read). Memory only, like traces; a read saved earlier joins after it is reopened.
+  const traceFiles = useRef(new WeakMap<Trace, { fileName: string; sha256: string }>());
+  const [msaReads, setMsaReads] = useState<ReadonlyMap<string, ReadonlyMap<string, MsaReadSource>>>(() => new Map());
+  /** The last finished multiple-alignment run per site and the input it was made from (msa null = it failed). */
+  const [msaRuns, setMsaRuns] = useState<ReadonlyMap<string, { fasta: string; msa: ReportMsa | null }>>(() => new Map());
+  const onMsaResult = useCallback((entryId: string, fasta: string, msa: ReportMsa | null) => {
+    setMsaRuns((m) => new Map(m).set(entryId, { fasta, msa }));
+  }, []);
+  /** Mirror of `frozen` for the analysis callback (a revealed read's MSA row follows its frozen evidence). */
+  const frozenRef = useRef(frozen);
+  useEffect(() => {
+    frozenRef.current = frozen;
+  }, [frozen]);
   /** Bumped by "Try again" to re-run an unchanged request. */
   const [attempt, setAttempt] = useState(0);
   const latest = useRef<{ request: AnalysisRequest | null; attempt: number }>({ request: null, attempt: 0 });
@@ -360,6 +381,27 @@ export function App() {
         (result) => {
           if (latest.current !== mine) return;
           setAnalysis({ request, attempt, result });
+          // After the reveal a read's MSA row shows the evidence the call was made on (as the report does): later
+          // trim/setting/strand changes update the pairwise view only. When the live request differs from the
+          // frozen evidence (e.g. a read revealed in an earlier session, reopened and changed), the MSA gets its
+          // own analysis of the frozen evidence, once per read.
+          const f = traceFiles.current.get(request.trace);
+          const id = request.entry.entryId;
+          const key = f ? interpretationKey(id, f.sha256) : null;
+          const ev = key ? frozenRef.current.get(key) : undefined;
+          const putMsa = (r: CallResult) =>
+            f && r.alleles && setMsaReads((m) => new Map(m).set(id, new Map(m.get(id)).set(f.sha256, { fileName: f.fileName, result: r })));
+          const how = key ? msaRowSource(request, ev, msaFrozen.current.has(key)) : "live";
+          if (how === "live" || how === "live-frozen") {
+            if (how === "live-frozen" && key) msaFrozen.current.add(key);
+            putMsa(result);
+          } else if (how === "analyze-frozen" && key && ev) {
+            msaFrozen.current.add(key);
+            analyze(frozenRequest(request, ev)).then(
+              (r) => msaFrozen.current.has(key) && putMsa(r),
+              () => msaFrozen.current.delete(key),
+            );
+          }
           // A submitted call waiting for its analysis is revealed as soon as the analysis arrives.
           const s = interpRef.current;
           if (s.phase === "submitted") {
@@ -490,6 +532,33 @@ export function App() {
     const y = returnScroll.current;
     requestAnimationFrame(() => window.scrollTo({ top: y }));
   };
+  // This site's analysed reads in saved-read order (read numbers match the report), then any not saved yet.
+  // Keyed on the order as a string so typing an answer (which updates the site record) does not re-run MUSCLE.
+  const msaSite = entry ? effectiveWork.sites[entry.entryId] : undefined;
+  const savedOrder = msaSite?.reads.map((r) => r.sha256).join(",") ?? "";
+  const msaSources = useMemo<MsaReadSource[]>(() => {
+    const open = entry ? msaReads.get(entry.entryId) : undefined;
+    if (!open) return [];
+    const order = savedOrder ? savedOrder.split(",") : [];
+    const unsaved = [...open.keys()].filter((k) => !order.includes(k));
+    // readNumber = position in the site's read list (the report's order); reads not saved yet come after.
+    return [
+      ...order.flatMap((k, i) => (open.has(k) ? [{ ...open.get(k)!, readNumber: i + 1 }] : [])),
+      ...unsaved.map((k, j) => ({ ...open.get(k)!, readNumber: order.length + j + 1 })),
+    ];
+  }, [entry, msaReads, savedOrder]);
+  // Saved reads that are neither in the alignment nor the read open now (that one joins once analysed).
+  const msaNotOpen =
+    msaSite?.reads.filter((r) => r.sha256 !== file?.info.sha256 && !(entry && msaReads.get(entry.entryId)?.has(r.sha256))).length ?? 0;
+  const msaInput = useMemo<MsaInput | null>(() => {
+    const alleles = msaSources[0]?.result.alleles;
+    return alleles ? buildMsaInput(msaSources, alleles) : null;
+  }, [msaSources]);
+  const msaReadCount = msaInput?.sequences.filter((x) => x.role === "read").length ?? 0;
+  /** The current site's alignment for the report: only a run made from the current input; pending while running. */
+  const msaRun = entry ? msaRuns.get(entry.entryId) : undefined;
+  const msaCurrent = msaInput && msaReadCount > 0 && msaRun?.fasta === msaInput.fasta ? msaRun : undefined;
+  const msaPending = msaInput !== null && msaReadCount > 0 && !msaCurrent;
   const liveReport = useMemo<ReportV1 | null>(() => {
     if (view.kind !== "report" || !data) return null;
     const e = data.entries.find((x) => x.entryId === view.entryId);
@@ -502,8 +571,9 @@ export function App() {
       student: effectiveWork.student,
       site: siteInfo(e, entry?.entryId === e.entryId ? locus : null),
       chromatograms: Object.fromEntries([...snapshots].map(([k, v]) => [k, v.url])),
+      ...(entry?.entryId === e.entryId && msaCurrent?.msa ? { msa: msaCurrent.msa } : {}),
     });
-  }, [view, data, effectiveWork, manifest, entry, locus, snapshots]);
+  }, [view, data, effectiveWork, manifest, entry, locus, snapshots, msaCurrent]);
   const snapshotTrims = useMemo(() => Object.fromEntries([...snapshots].map(([k, v]) => [k, v.trim])), [snapshots]);
 
   // Open a saved report file (read-only).
@@ -546,6 +616,9 @@ export function App() {
     interpKey.current = null;
     currentReadRef.current = null;
     setSnapshots(new Map());
+    setMsaReads(new Map());
+    setMsaRuns(new Map());
+    msaFrozen.current = new Set();
     setFile(null);
     setBusy(false);
     setFileError(null);
@@ -591,6 +664,7 @@ export function App() {
       const trace = parseAbif(buf, fileName);
       const sha256 = await sha256Hex(buf);
       if (id !== fileRequest.current) return;
+      traceFiles.current.set(trace, { fileName, sha256 });
       if (opts.select) {
         setSelection(opts.select);
         if (opts.select.entryId !== selection.entryId) visitLocation(opts.select.entryId);
@@ -716,6 +790,7 @@ export function App() {
               onStudentChange={(student) => setWork((w) => ({ ...w, student }))}
               snapshotTrims={snapshotTrims}
               missingChromatograms={liveReport.reads.filter((r) => !r.chromatogramPng).length}
+              msaPending={view.kind === "report" && entry?.entryId === view.entryId && msaPending}
             />
           ) : (
             <p className="text-sm text-muted-foreground">Preparing your report…</p>
@@ -875,6 +950,16 @@ export function App() {
                 </span>
               </div>
               <AlignmentView result={result} chrom={locus?.chrom ?? ""} showSecondary={showSecondary} maxSecondaryRatio={settings.maxSecondaryRatio} />
+              {msaInput && (
+                <MsaView
+                  key={entry.entryId}
+                  entryId={entry.entryId}
+                  chrom={locus?.chrom ?? ""}
+                  input={msaInput}
+                  notOpen={msaNotOpen}
+                  onResult={onMsaResult}
+                />
+              )}
               {!fresh && <p className="text-xs text-muted-foreground" aria-live="polite">Updating…</p>}
               {toolLog.length > 0 && (
                 <details className="text-xs text-muted-foreground">

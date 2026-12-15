@@ -18,7 +18,8 @@ export default defineConfig({
     },
     {
       name: "subpath",
-      testMatch: /subpath\.spec\.ts/,
+      // msa.spec.ts runs in both projects (self-hosted WASM must load under the sub-path too).
+      testMatch: /(subpath|msa)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${SUB_PORT}${SUB_BASE}` },
     },
   ],

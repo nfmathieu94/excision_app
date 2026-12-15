@@ -18,12 +18,17 @@
 | Rust/WASM core | Pairwise alignment of ~1.4 kb x 900 bp takes milliseconds in a TS worker; Rust adds a toolchain and build step for no measurable gain. |
 | Backend / upload of AB1 files | Traces stay on the student's machine; static hosting is free and simple. |
 
-## MUSCLE multiple alignment (deferred)
-- Planned for Milestone 5: MUSCLE 5.1.0 via Biowasm/Aioli, in a worker. Visual comparison only; classification
-  keeps using the pairwise alignment.
-- WASM files will be **self-hosted** (`public/wasm/`), not fetched from the Biowasm CDN (reproducible, works
-  offline, no third-party runtime dependency). Aioli 3.2.4 allows this via per-tool `urlPrefix` / global `urlCDN`
-  (checked 2026-12-13).
+## MUSCLE multiple alignment (implemented 2026-12-15, self-hosted)
+- MUSCLE via Biowasm/Aioli (`@biowasm/aioli` 3.2.4, exact pin), loaded by dynamic import only when the step-4
+  "Multiple alignment" panel runs; Aioli runs MUSCLE in its own Web Worker. Visual comparison only: the
+  automatic call keeps using the pairwise alignment.
+- WASM files are **self-hosted** in `public/wasm/biowasm/` (base/1.0.0, muscle/5.1.0: `.js` + `.wasm`), fetched by
+  `scripts/fetch_biowasm.sh` and checked against `SHA256SUMS`; Aioli's `urlCDN` points at
+  `<BASE_URL>wasm/biowasm` (absolute URL). The site never contacts biowasm.com (enforced in `tests/e2e/msa.spec.ts`).
+- Licences: MUSCLE GPL-3.0 (run unmodified as a separate program), Biowasm and Aioli MIT
+  (`public/wasm/biowasm/LICENSES.md`).
+- The Biowasm `muscle/5.1.0` build reports itself as `muscle 5.2.linux32`; reports store that string plus the
+  package path.
 
 ## Consequences
 - Every threshold is one typed object (`src/core/settings.ts`), shared by UI, tests and concordance.
