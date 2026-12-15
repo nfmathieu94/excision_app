@@ -152,6 +152,9 @@ export function buildMsaLayout(input: Pick<MsaInput, "sequences">, records: read
   };
 }
 
+/** Label of the row marking columns where a read differs from expected_empty (panel and report excerpt). */
+export const DIFFERS_LABEL = "Differs from empty site";
+
 export type MsaDisplayItem = { kind: "column"; index: number } | { kind: "collapsed"; start: number; end: number };
 
 /** Columns to draw, with runs of ≥ minRun element-only columns folded into one "collapsed" item. */
@@ -191,7 +194,7 @@ export function msaExcerpt(layout: MsaLayout, chrom: string, flank = 30, foldMin
       return d.end - s >= foldMin ? [{ kind: "collapsed", start: s, end: d.end }] : Array.from({ length: d.end - s }, (_, k) => ({ kind: "column" as const, index: s + k }));
     });
   const g = layout.columns.slice(lo, hi).map((c) => c.gpos).filter((x): x is number => x !== null);
-  const pad = Math.max(10, ...layout.rows.map((r) => r.shortName.length + 2));
+  const pad = Math.max(10, DIFFERS_LABEL.length + 2, ...layout.rows.map((r) => r.shortName.length + 2));
   const line = (label: string, cell: (k: number) => string, fold: (n: number, w: number) => string) =>
     `${label.padEnd(pad)}${items
       .map((d) => {
@@ -213,7 +216,7 @@ export function msaExcerpt(layout: MsaLayout, chrom: string, flank = 30, foldMin
         (n, w) => (r.role === "expected_inserted" ? `[${n} mPing bases]` : `[${" ".repeat(w - 2)}]`),
       ),
     ),
-    line("differs", (k) => (layout.columns[k]!.readDiffers ? "×" : " "), (_, w) => " ".repeat(w)),
+    line(DIFFERS_LABEL, (k) => (layout.columns[k]!.readDiffers ? "×" : " "), (_, w) => " ".repeat(w)),
     line("TSD", (k) => (layout.columns[k]!.tsd ? "^" : " "), (_, w) => " ".repeat(w)),
     ...layout.rows.filter((r) => r.role === "read" && r.fileName).map((r) => `${r.shortName} = ${r.fileName}`),
   ];

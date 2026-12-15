@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MSA_FLANK, type MsaInput } from "@/core/msaInput";
-import { buildMsaLayout, msaDisplayItems, msaExcerpt, parseAlignedFasta, type MsaCell, type MsaLayout } from "@/core/msaLayout";
+import { buildMsaLayout, DIFFERS_LABEL, msaDisplayItems, msaExcerpt, parseAlignedFasta, type MsaCell, type MsaLayout } from "@/core/msaLayout";
 import type { ReportMsa } from "@/core/report";
 import { Button } from "@/components/ui/button";
 import { Term } from "./Term";
@@ -84,7 +84,7 @@ function Grid({ layout, chrom, expanded }: { layout: MsaLayout; chrom: string; e
               {r.label}
             </span>
           ))}
-          <span>Reads differ</span>
+          <span title="× where a read differs from the expected empty site">{DIFFERS_LABEL}</span>
         </div>
         {items.map((it) => {
           if (it.kind === "collapsed") {

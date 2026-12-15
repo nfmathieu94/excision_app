@@ -104,18 +104,22 @@ describe("msaDisplayItems", () => {
   });
 });
 
+/** Same wording as the panel's row. */
+const DIFF = "Differs from empty site";
+
 describe("msaExcerpt", () => {
   it("prints the rows around the empty site's TSD, with difference and TSD marker rows and the read files", () => {
     const text = msaExcerpt(buildMsaLayout({ sequences }, parseAlignedFasta(AFA)), "Chr5", 2);
     // Columns 1..7 (TSD at 3..5 ± 2); element bases in lower case; no read differs there.
+    const row = (label: string, cells: string) => `${label.padEnd(DIFF.length + 2)}${cells}`;
     expect(text.split("\n")).toEqual([
       "MUSCLE multiple alignment, TSD ± 2 columns",
       "Chr5:102 … Chr5:106",
-      "empty     CGTAA--",
-      "mPing+    CGTAAcc",
-      "read1_F   CGTAA--",
-      "differs          ",
-      "TSD         ^^^  ",
+      row("empty", "CGTAA--"),
+      row("mPing+", "CGTAAcc"),
+      row("read1_F", "CGTAA--"),
+      row(DIFF, "       "),
+      row("TSD", "  ^^^  "),
       "read1_F = x.ab1",
     ]);
   });
@@ -124,13 +128,14 @@ describe("msaExcerpt", () => {
     const text = msaExcerpt(buildMsaLayout({ sequences }, parseAlignedFasta(AFA)), "Chr5", 9, 3);
     const fold = "[4 mPing bases]";
     const blank = `[${" ".repeat(fold.length - 2)}]`;
+    const row = (label: string, cells: string) => `${label.padEnd(DIFF.length + 2)}${cells}`;
     expect(text.split("\n").slice(1, 7)).toEqual([
       "Chr5:101 … Chr5:108",
-      `empty     ACGTAA${blank}---GC`,
-      `mPing+    ACGTAA${fold}TAAGC`,
-      `read1_F    CGTAA${blank}--TGC`,
-      `differs         ${" ".repeat(fold.length)}  ×  `,
-      `TSD          ^^^${" ".repeat(fold.length)}^^^  `,
+      row("empty", `ACGTAA${blank}---GC`),
+      row("mPing+", `ACGTAA${fold}TAAGC`),
+      row("read1_F", ` CGTAA${blank}--TGC`),
+      row(DIFF, `      ${" ".repeat(fold.length)}  ×  `),
+      row("TSD", `   ^^^${" ".repeat(fold.length)}^^^  `),
     ]);
   });
 });
