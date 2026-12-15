@@ -12,6 +12,7 @@ import {
   MAX_CHROMATOGRAM_DATA_URL_CHARS,
   nonDefaultSettings,
   parseReport,
+  partitionReads,
   REPORT_SCHEMA_ID,
   reportFileName,
   ReportV1Schema,
@@ -185,6 +186,20 @@ describe("buildReport", () => {
     expect(r.reads[0]!.chromatogramPng).toBeNull();
     const r2 = buildReport(site([readWork(demo1, SHA_R, interp("precise_excision", demo1.result))]), meta(demo1, { chromatograms: { [SHA_R]: "javascript:alert(1)" } }));
     expect(r2.reads[0]!.chromatogramPng).toBeNull();
+  });
+});
+
+describe("files opened but not interpreted", () => {
+  it("stay in reads (status not_started) and partitionReads separates them, keeping order", () => {
+    const f = analyseDemo("demo-6"), rv = analyseDemo("demo-5"), d1 = analyseDemo("demo-1");
+    const opened = readWork(rv, SHA_R, initialInterpretation());
+    const r = buildReport(site([readWork(f, SHA_F, interp("insertion_footprint", f.result)), opened, readWork(d1, "d".repeat(64), interp("precise_excision", null))]), meta(f));
+    expect(r.reads).toHaveLength(3);
+    expect(r.reads[1]!.footprint).toEqual({ status: "not_started", student: null, app: null, agreement: null, reconciliation: null, finalCall: null });
+    const { interpreted, notInterpreted } = partitionReads(r.reads);
+    expect(interpreted.map((x) => x.sha256)).toEqual([SHA_F, "d".repeat(64)]); // a submitted call counts as interpreted
+    expect(notInterpreted.map((x) => x.sha256)).toEqual([SHA_R]);
+    expect(ReportV1Schema.safeParse(r).success).toBe(true);
   });
 });
 

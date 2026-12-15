@@ -280,6 +280,14 @@ export function buildReport(site: SiteWork, meta: ReportMeta): ReportV1 {
   };
 }
 
+/** Reads with a submitted call (full sections) vs files opened but never interpreted (a compact list), in order. */
+export function partitionReads<R extends Pick<ReportRead, "footprint">>(reads: readonly R[]): { interpreted: R[]; notInterpreted: R[] } {
+  return {
+    interpreted: reads.filter((r) => r.footprint.status !== "not_started"),
+    notInterpreted: reads.filter((r) => r.footprint.status === "not_started"),
+  };
+}
+
 // ---- Serialising and re-opening --------------------------------------------------------------------------------
 
 /** Pretty JSON with the schema's key order (manifest hashes sorted by file name). */

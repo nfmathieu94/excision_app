@@ -355,6 +355,7 @@
     @apply inline-block rounded px-1.5 py-px text-[0.65rem] font-bold tracking-[0.12em] uppercase;
     color: var(--tsd-foreground); background: var(--tsd); box-shadow: inset 0 0 0 1px var(--tsd-edge);
   }
+  .rpt-others { @apply mt-5 space-y-1 rounded-lg border border-dashed px-4 py-3 text-muted-foreground; }
   .rpt-foot { @apply mt-8 border-t pt-3 text-xs text-muted-foreground; }
   .rpt-foot-hash { @apply mt-1 block font-mono text-[0.65rem]; overflow-wrap: anywhere; }
 }
@@ -374,7 +375,7 @@
     border-left: 0.75pt solid #e3a3a3; padding: 0 0 0 5mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
   .rpt-read + .rpt-read { break-before: page; }
   .rpt-read:first-of-type { break-before: auto; }
-  .rpt-answer, .rpt-figure, .rpt-field, .rpt-example { break-inside: avoid; }
+  .rpt-answer, .rpt-figure, .rpt-field, .rpt-example, .rpt-others { break-inside: avoid; }
   .rpt-h2, .rpt-h3, .rpt-h4 { break-after: avoid; }
   .rpt-pre { overflow: visible; white-space: pre; font-size: 7.4pt; border-color: #ccc; background: #fff; }
   .rpt-chrom { max-width: 100%; }

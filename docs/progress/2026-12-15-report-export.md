@@ -24,8 +24,8 @@ and a JSON file an instructor can re-open read-only. Work autosaves in the brows
 - Genome step stays open after a reload once any read of the site has a finished interpretation.
 
 ## Tests
-- Vitest: 453 passed (new: `persistence.test.ts` 12, `report.test.ts` 11, +1 in `interpretation.test.ts`).
-- Playwright: `tests/e2e/report.spec.ts` (5 tests) + report check in `subpath.spec.ts`; full suite 30 passed, twice.
+- Vitest: 454 passed (new: `persistence.test.ts` 12, `report.test.ts` 12, +1 in `interpretation.test.ts`).
+- Playwright: `tests/e2e/report.spec.ts` (6 tests) + report check in `subpath.spec.ts`; full suite 31 passed.
 
 ## Commands
 ```bash
@@ -40,7 +40,9 @@ PW_PORT=4189 REPORT_SHOTS_DIR=/path/to/dir pixi run pnpm exec playwright test te
   not one top-level `footprint` (deviation from the plan's JSON sketch).
 - Chromatogram PNGs live only in memory (captured when switching reads or opening the report); after a reload the
   report says to reopen the .ab1 to add them. Max data URL 200,000 chars (~150 kB).
-- Every analysed read for the site is listed, including ones never interpreted (status "not started").
+- Controller decision: files opened but never interpreted (no submitted call) get no full read section; they are
+  listed compactly under "Other files opened (not interpreted)" after §2 (file name, SHA-256 prefix, sample name).
+  The JSON keeps them under `reads` with `footprint.status: "not_started"` (`partitionReads` in report.ts).
 - Page breaks only between reads (not before §3) so single-read reports fit on fewer pages.
 
 ## Next steps

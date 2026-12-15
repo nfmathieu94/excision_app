@@ -188,6 +188,31 @@ test("two reads (R then F) of one site: one report, a page break between reads w
   if (SHOTS) await page.pdf({ path: join(SHOTS, "report-sample-two-reads.pdf"), format: "Letter", printBackground: true });
 });
 
+test("a file opened but not interpreted is listed compactly, not as a full read section", async ({ page }) => {
+  test.slow();
+  await page.goto("/");
+  await finishFootprint(page, "demo-6", "insertion_footprint");
+  await openDemo(page, "demo-5"); // same site, analysed but no call submitted
+  await expect(page.getByTestId("alignment")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit my interpretation" })).toBeVisible();
+  await page.getByTestId("report-button-saved").click();
+  await expect(page.getByTestId("report-read")).toHaveCount(1);
+  await expect(page.getByTestId("report-read")).toContainText("demo-6-B_151-Chr5_15210313-15210315-R.ab1");
+  await expect(page.getByTestId("report-read")).not.toContainText("of 2");
+  const other = page.getByTestId("report-not-interpreted");
+  await expect(other).toContainText("Other files opened (not interpreted)");
+  await expect(other.getByRole("listitem")).toHaveCount(1);
+  await expect(other).toContainText("demo-5-B_151-Chr5_15210313-15210315-F.ab1");
+  await expect(other).toContainText("RICE_REPEAT_F");
+  await expect(other).toContainText(/SHA-256 [0-9a-f]{12}…/);
+  // The JSON keeps it under reads with status not_started.
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download JSON" }).click()]);
+  const path = test.info().outputPath("opened.json");
+  await download.saveAs(path);
+  const r = parseReport(readFileSync(path, "utf8"));
+  expect(r.ok && r.report.reads.map((x) => x.footprint.status)).toEqual(["complete", "not_started"]);
+});
+
 test("works when browser storage throws: nothing saved, a warning, reports still work", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, "localStorage", {

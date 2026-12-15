@@ -4,7 +4,7 @@ import type { CallType } from "@/core/classify";
 import { categoryPhrase } from "@/core/locationAnswer";
 import type { LocationCategory } from "@/core/location";
 import { CALL_INFO, describeSiteSource } from "@/core/presentation";
-import { reportFileName, reportToJson, type ReportFootprint, type ReportLocation, type ReportRead, type ReportV1 } from "@/core/report";
+import { partitionReads, reportFileName, reportToJson, type ReportFootprint, type ReportLocation, type ReportRead, type ReportV1 } from "@/core/report";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -245,7 +245,9 @@ export function ReportView({ report, mode, onBack, onStudentChange, missingChrom
   }, []);
   const s = report.site;
   const locus = `${s.chrom}:${fmt(s.siteStart)}–${fmt(s.siteEnd)}`;
-  const anyComplete = report.reads.some((r) => r.footprint.status === "complete");
+  // Files opened but never interpreted get a compact list, not full read sections (they stay in the JSON).
+  const { interpreted, notInterpreted } = partitionReads(report.reads);
+  const anyComplete = interpreted.some((r) => r.footprint.status === "complete");
 
   return (
     <div className="space-y-5" data-testid="report-view" data-mode={mode}>
@@ -327,17 +329,32 @@ export function ReportView({ report, mode, onBack, onStudentChange, missingChrom
 
         <section className="rpt-section" aria-labelledby="rpt-reads">
           <h2 id="rpt-reads" className="rpt-h2">
-            <span className="rpt-sec">§2</span> Reads and footprint{report.reads.length !== 1 ? ` (${report.reads.length} reads)` : ""}
+            <span className="rpt-sec">§2</span> Reads and footprint{interpreted.length > 1 ? ` (${interpreted.length} reads)` : ""}
           </h2>
-          {report.reads.length === 0 ? (
-            <p className="rpt-incomplete" data-testid="report-incomplete"><span className="rpt-flag">Incomplete</span> No read was analysed for this site.</p>
+          {interpreted.length === 0 ? (
+            <p className="rpt-incomplete" data-testid="report-incomplete">
+              <span className="rpt-flag">Incomplete</span> No read was interpreted for this site.
+            </p>
           ) : (
-            report.reads.map((r, i) => <ReadBlock key={r.sha256} r={r} i={i} n={report.reads.length} mode={mode} />)
+            interpreted.map((r, i) => <ReadBlock key={r.sha256} r={r} i={i} n={interpreted.length} mode={mode} />)
           )}
-          {report.reads.length > 0 && !anyComplete && (
+          {interpreted.length > 0 && !anyComplete && (
             <p className="rpt-incomplete"><span className="rpt-flag">Incomplete</span> No footprint interpretation for this site was finished.</p>
           )}
         </section>
+
+        {notInterpreted.length > 0 && (
+          <section className="rpt-others" data-testid="report-not-interpreted" aria-labelledby="rpt-others">
+            <h3 id="rpt-others" className="rpt-h4">Other files opened (not interpreted)</h3>
+            <ul className="rpt-list">
+              {notInterpreted.map((r) => (
+                <li key={r.sha256}>
+                  <span className="font-mono text-[0.8em] break-all">{r.fileName}</span> · SHA-256 <span className="font-mono text-[0.8em]">{r.sha256.slice(0, 12)}…</span> · sample {r.sampleName || "—"}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="rpt-section" aria-labelledby="rpt-location">
           <h2 id="rpt-location" className="rpt-h2"><span className="rpt-sec">§3</span> Genome location</h2>
