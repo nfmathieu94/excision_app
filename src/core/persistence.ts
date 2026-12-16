@@ -5,7 +5,7 @@
 // What is stored (nothing leaves the browser): per site (entryId), every read analysed for it — file name, SHA-256,
 // sample name, base count, demo id, orientation, trim, settings, troubleshooting log, the alignment excerpt text and
 // the footprint interpretation state — plus the site's location answer state and the explanation shown at its
-// reveal, the site's guided-question answers (question id → text), the student's name/section (typed in the report view) and the last site picked. Never the trace itself
+// reveal, the site's guided-question answers (question id → text and time of the last edit), the student's name/section (typed in the report view) and the last site picked. Never the trace itself
 // (no channels, qualities or chromatogram images): to see a chromatogram again the student reopens the .ab1 file.
 //
 // Versioning: the key carries the major version (STORAGE_KEY) and the payload a `version` number. `migrateWork`
@@ -16,6 +16,7 @@ import { z } from "zod";
 import type { Orientation } from "./classify";
 import type { InterpretationState } from "./interpretation";
 import { LOCATION_CATEGORIES } from "./location";
+import { QUESTION_ID } from "./questionId";
 import type { LocationState } from "./locationAnswer";
 import { CALL_TYPES } from "./presentation";
 import type { AnalysisSettings } from "./settings";
@@ -55,8 +56,14 @@ export interface SiteWork {
   location: LocationState;
   /** The explanation shown with the app's location at its reveal (needs the gene models, so it is kept). */
   locationExplanation: string | null;
-  /** Guided-question answers for this site: question id → the student's text (editable at any time). */
-  answers: Record<string, string>;
+  /** Guided-question answers for this site: question id → the student's text (editable at any time) and when it was
+   *  last edited (ISO 8601, UTC), so two tabs merge each question by its newest edit. */
+  answers: Record<string, AnswerWork>;
+}
+
+export interface AnswerWork {
+  text: string;
+  updatedAt: string;
 }
 
 export interface SavedWork {
@@ -165,7 +172,12 @@ const SiteWorkSchema = z
     reads: z.array(ReadWorkSchema),
     location: LocationStateSchema,
     locationExplanation: z.string().nullable(),
-    answers: z.record(z.string().regex(/^[A-Z][A-Za-z0-9]*-[A-Za-z0-9-]+(\.[a-z0-9]+)?$/).max(100), z.string().max(MAX_ANSWER_CHARS)),
+    // Like every other field, one malformed answer makes the whole payload invalid: the load reports "corrupt",
+    // keeps a backup copy (BACKUP_KEY) and starts afresh, rather than silently dropping parts of the work.
+    answers: z.record(
+      z.string().regex(QUESTION_ID).max(100),
+      z.object({ text: z.string().max(MAX_ANSWER_CHARS), updatedAt: z.iso.datetime() }).strict(),
+    ),
   })
   .strict();
 
@@ -203,10 +215,26 @@ export function setSiteLocation(w: SavedWork, entryId: string, location: Locatio
   };
 }
 
-/** Record the student's text for one guided question at a site (answers stay editable; "" clears). */
-export function setSiteAnswer(w: SavedWork, entryId: string, questionId: string, text: string): SavedWork {
+/** Record the student's text for one guided question at a site (answers stay editable; "" clears). `updatedAt` is
+ *  the time of the edit (ISO 8601; the UI passes the current time, which keeps this module free of clocks). */
+export function setSiteAnswer(w: SavedWork, entryId: string, questionId: string, text: string, updatedAt: string): SavedWork {
   const site = w.sites[entryId] ?? emptySite(entryId);
-  return { ...w, sites: { ...w.sites, [entryId]: { ...site, answers: { ...site.answers, [questionId]: text } } } };
+  return { ...w, sites: { ...w.sites, [entryId]: { ...site, answers: { ...site.answers, [questionId]: { text, updatedAt } } } } };
+}
+
+/** A site's answers as question id → text. */
+export function answerTexts(site: SiteWork | undefined): Record<string, string> {
+  return Object.fromEntries(Object.entries(site?.answers ?? {}).map(([id, a]) => [id, a.text]));
+}
+
+/** Per question, the newer edit wins (by updatedAt); a tie keeps mine. */
+function mergeAnswers(stored: Record<string, AnswerWork>, mine: Record<string, AnswerWork>): Record<string, AnswerWork> {
+  const out = { ...stored };
+  for (const [id, a] of Object.entries(mine)) {
+    const o = out[id];
+    if (!o || Date.parse(a.updatedAt) >= Date.parse(o.updatedAt)) out[id] = a;
+  }
+  return out;
 }
 
 export function removeSiteWork(w: SavedWork, entryId: string): SavedWork {
@@ -308,8 +336,8 @@ export function mergeWork(stored: SavedWork, mine: SavedWork): SavedWork {
       reads,
       location: theirs ? o.location : m.location,
       locationExplanation: theirs ? o.locationExplanation : m.locationExplanation,
-      // Answers are free text edited at any time: keep both tabs' questions; for the same question, mine.
-      answers: { ...o.answers, ...m.answers },
+      // Answers are free text edited at any time: keep both tabs' questions; per question, the newest edit.
+      answers: mergeAnswers(o.answers, m.answers),
     };
   }
   return { version: WORK_VERSION, student: mine.student, lastEntryId: mine.lastEntryId ?? stored.lastEntryId, sites };

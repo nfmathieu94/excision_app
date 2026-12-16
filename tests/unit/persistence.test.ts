@@ -17,6 +17,7 @@ import {
   migrateWork,
   MIGRATIONS,
   setSiteAnswer,
+  answerTexts,
   removeSiteWork,
   restoredInterpretations,
   saveWork,
@@ -311,32 +312,42 @@ describe("storageWarning (the notice shown to the student)", () => {
 });
 
 describe("guided-question answers (version 2)", () => {
-  it("stores answers per site, creating the site record when needed, and round-trips them", () => {
-    let w = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT);
-    w = setSiteAnswer(w, ENTRY, "A-what.abif", "It reads the file.");
-    w = setSiteAnswer(w, "other", "B3-quality", TEXT2);
-    expect(w.sites[ENTRY]!.answers).toEqual({ "B3-quality": TEXT, "A-what.abif": "It reads the file." });
+  const T0 = "2026-12-15T10:00:00.000Z";
+  const T1 = "2026-12-15T10:00:01.000Z";
+  const T2 = "2026-12-15T10:00:02.000Z";
+
+  it("stores answers per site with the time of the edit, creating the site record when needed, and round-trips them", () => {
+    let w = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT, T0);
+    w = setSiteAnswer(w, ENTRY, "A-what.abif", "It reads the file.", T1);
+    w = setSiteAnswer(w, "other", "B3-quality", TEXT2, T1);
+    expect(w.sites[ENTRY]!.answers).toEqual({ "B3-quality": { text: TEXT, updatedAt: T0 }, "A-what.abif": { text: "It reads the file.", updatedAt: T1 } });
+    expect(answerTexts(w.sites[ENTRY])).toEqual({ "B3-quality": TEXT, "A-what.abif": "It reads the file." });
+    expect(answerTexts(undefined)).toEqual({});
     expect(w.sites[ENTRY]!.reads).toEqual([]);
-    expect(w.sites.other!.answers).toEqual({ "B3-quality": TEXT2 });
     // Reads and locations added later keep the answers.
     w = upsertRead(w, ENTRY, read());
     w = setSiteLocation(w, ENTRY, locationWorkflow.initial(), null);
-    expect(w.sites[ENTRY]!.answers["B3-quality"]).toBe(TEXT);
-    const back = deserialiseWork(serialiseWork(w));
-    expect(back).toEqual({ work: w, status: "ok" });
+    expect(w.sites[ENTRY]!.answers["B3-quality"]!.text).toBe(TEXT);
+    expect(deserialiseWork(serialiseWork(w))).toEqual({ work: w, status: "ok" });
     expect(WORK_VERSION).toBe(2);
     expect(JSON.parse(serialiseWork(w)).version).toBe(2);
   });
 
   it("answers stay editable (overwriting, including clearing)", () => {
-    let w = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT);
-    w = setSiteAnswer(w, ENTRY, "B3-quality", "");
-    expect(w.sites[ENTRY]!.answers["B3-quality"]).toBe("");
+    let w = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT, T0);
+    w = setSiteAnswer(w, ENTRY, "B3-quality", "", T1);
+    expect(w.sites[ENTRY]!.answers["B3-quality"]).toEqual({ text: "", updatedAt: T1 });
   });
 
-  it("rejects malformed answers in storage (bad id, non-string, too long)", () => {
-    const base = JSON.parse(serialiseWork(setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT)));
-    for (const bad of [{ "<script>": "x" }, { "B3-quality": 5 }, { "B3-quality": "x".repeat(20_001) }]) {
+  it("rejects malformed answers in storage (bad id, non-string, too long, bad time)", () => {
+    const base = JSON.parse(serialiseWork(setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT, T0)));
+    for (const bad of [
+      { "<script>": { text: "x", updatedAt: T0 } },
+      { "B3-quality": { text: 5, updatedAt: T0 } },
+      { "B3-quality": { text: "x".repeat(20_001), updatedAt: T0 } },
+      { "B3-quality": { text: "x", updatedAt: "yesterday" } },
+      { "B3-quality": "plain text" },
+    ]) {
       base.sites[ENTRY].answers = bad;
       expect(deserialiseWork(JSON.stringify(base)).status).toBe("corrupt");
     }
@@ -358,11 +369,11 @@ describe("guided-question answers (version 2)", () => {
     expect(r.work).toEqual(v2);
     expect(Object.values(r.work.sites).every((x) => JSON.stringify(x.answers) === "{}")).toBe(true);
     // The next save writes version 2 under the same key (the stored v1 data is merged, not dropped).
-    const saved = saveWorkMerged(s, setSiteAnswer(r.work, ENTRY, "B3-quality", TEXT));
+    const saved = saveWorkMerged(s, setSiteAnswer(r.work, ENTRY, "B3-quality", TEXT, T0));
     expect(saved.status).toBe("saved");
     const now = JSON.parse(s.data.get(STORAGE_KEY)!);
     expect(now.version).toBe(2);
-    expect(now.sites[ENTRY].answers["B3-quality"]).toBe(TEXT);
+    expect(now.sites[ENTRY].answers["B3-quality"].text).toBe(TEXT);
     expect(now.sites[ENTRY].reads).toHaveLength(1);
     expect(now.sites.other.reads[0].fileName).toBe("x.ab1");
   });
@@ -373,9 +384,33 @@ describe("guided-question answers (version 2)", () => {
     expect(deserialiseWork(JSON.stringify({ version: 1, sites: { x: null } })).status).toBe("corrupt");
   });
 
-  it("mergeWork keeps answers from both tabs; mine wins for the same question", () => {
-    const stored = setSiteAnswer(setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT2), ENTRY, "B3-trim", TEXT2);
-    const mine = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT);
-    expect(mergeWork(stored, mine).sites[ENTRY]!.answers).toEqual({ "B3-quality": TEXT, "B3-trim": TEXT2 });
+  it("mergeWork keeps both tabs' questions and, per question, the newest edit (a tie keeps mine)", () => {
+    let stored = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT2, T2);
+    stored = setSiteAnswer(stored, ENTRY, "B3-trim", TEXT2, T0);
+    let mine = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT, T1);
+    mine = setSiteAnswer(mine, ENTRY, "B3-trim", TEXT, T1);
+    mine = setSiteAnswer(mine, ENTRY, "B4-junction", TEXT, T0);
+    expect(answerTexts(mergeWork(stored, mine).sites[ENTRY])).toEqual({ "B3-quality": TEXT2, "B3-trim": TEXT, "B4-junction": TEXT });
+    const tie = mergeWork(setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT2, T1), setSiteAnswer(emptyWork(), ENTRY, "B3-quality", TEXT, T1));
+    expect(answerTexts(tie.sites[ENTRY])).toEqual({ "B3-quality": TEXT });
+  });
+
+  it("two tabs: a stale tab's save never overwrites a newer answer, and the other tab picks up the newer one", () => {
+    const s = fakeStorage();
+    // Both tabs start from the same saved answer.
+    const start = setSiteAnswer(emptyWork(), ENTRY, "B3-quality", "First draft of my answer here.", T0);
+    expect(saveWorkMerged(s, start).status).toBe("saved");
+    let tabA = loadWork(s).work;
+    let tabB = loadWork(s).work;
+    // Tab A edits the answer; tab B (stale) edits a different question afterwards and saves its whole work.
+    tabA = setSiteAnswer(tabA, ENTRY, "B3-quality", TEXT, T1);
+    saveWorkMerged(s, tabA);
+    tabB = setSiteAnswer(tabB, ENTRY, "B3-trim", TEXT2, T2);
+    const r = saveWorkMerged(s, tabB);
+    expect(answerTexts(loadWork(s).work.sites[ENTRY])).toEqual({ "B3-quality": TEXT, "B3-trim": TEXT2 });
+    expect(answerTexts(r.work.sites[ENTRY])).toEqual({ "B3-quality": TEXT, "B3-trim": TEXT2 });
+    // Tab A's storage listener merges what is stored into its own work: it now shows tab B's answer too.
+    tabA = mergeWork(loadWork(s).work, tabA);
+    expect(answerTexts(tabA.sites[ENTRY])).toEqual({ "B3-quality": TEXT, "B3-trim": TEXT2 });
   });
 });

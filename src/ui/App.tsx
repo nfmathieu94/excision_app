@@ -32,6 +32,7 @@ import {
   withFrozenEvidence,
   snapshotBasis,
   type ReadEvidence,
+  answerTexts,
   setSiteAnswer,
   setSiteLocation,
   siteFootprintComplete,
@@ -643,7 +644,7 @@ export function App() {
   const otherSavedReads = siteWork?.reads.filter((r) => r.sha256 !== file?.info.sha256) ?? [];
   const siteDone = siteFootprintComplete(siteWork);
   const restoredSites = Object.values(initial.work.sites).filter(
-    (x) => x.reads.length > 0 || x.location.phase !== "evidence" || Object.values(x.answers).some((t) => t.trim() !== ""),
+    (x) => x.reads.length > 0 || x.location.phase !== "evidence" || Object.values(x.answers).some((a) => a.text.trim() !== ""),
   ).length;
   const storageNotice = storageWarning(initial.status, saveProblem);
 
@@ -654,13 +655,16 @@ export function App() {
   const qState = useMemo(() => questionState(siteWork), [siteWork]);
   const shownQs = useMemo(() => visibleQuestions(CONTENT, qState), [qState]);
   const at = (placement: Placement) => shownQs.filter((q) => q.placement === placement);
+  const siteAnswers = useMemo(() => answerTexts(siteWork), [siteWork]);
   const answerProps = {
-    answers: siteWork?.answers ?? {},
+    answers: siteAnswers,
     disabled: !entry,
     onAnswer: (questionId: string, text: string) => {
       if (!entry) return;
       const id = entry.entryId;
-      setWork((w) => setSiteAnswer(w, id, questionId, text));
+      // The edit time lets two open tabs keep the newest edit of each answer (persistence.ts mergeWork).
+      const editedAt = new Date().toISOString();
+      setWork((w) => setSiteAnswer(w, id, questionId, text, editedAt));
     },
   };
   const toolCard = (toolId: string) => {
@@ -1074,7 +1078,8 @@ export function App() {
               )}
             </div>
           )}
-          {qState.footprintRevealed && (
+          {/* Gated on the read on screen: its call must have been revealed here, in step 6. */}
+          {revealed && (
             <QuestionBlock
               testId="questions-step6"
               eyebrow="Footprint reflection"

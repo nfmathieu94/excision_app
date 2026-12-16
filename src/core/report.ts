@@ -17,7 +17,8 @@ import { LOCATION_CATEGORIES } from "./location";
 import { locationDifferences, locationWorkflow, type LocationAnswer } from "./locationAnswer";
 import { APP_NAME } from "./meta";
 import { MAX_ANSWER_CHARS, type ReadWork, type SiteWork } from "./persistence";
-import { CONTENT, isAnswered, PART_IDS, partTitle, QUESTION_ID, questionState, visibleQuestions, type QuestionContent } from "./questions";
+import { QUESTION_ID } from "./questionId";
+import { CONTENT, isAnswered, PART_IDS, partTitle, questionState, visibleQuestions, type QuestionContent } from "./questions";
 import { CALL_TYPES } from "./presentation";
 import type { IndexEntry, Locus } from "./schema";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "./settings";
@@ -351,7 +352,7 @@ export function questionsSection(site: SiteWork, content: QuestionContent = CONT
       part,
       title: partTitle(content, part),
       items: qs.map((q) => {
-        const text = site.answers[q.id]?.trim() ?? "";
+        const text = site.answers[q.id]?.text.trim() ?? "";
         return {
           id: q.id,
           text: q.text,

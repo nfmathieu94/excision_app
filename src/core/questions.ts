@@ -14,6 +14,7 @@ import raw from "../content/questions.json" with { type: "json" };
 import type { CallType } from "./classify";
 import { MIN_TEXT_CHARS, needsReconciliation, type InterpretationState } from "./interpretation";
 import { LOCATION_CATEGORIES, type LocationCategory } from "./location";
+import { QUESTION_ID } from "./questionId";
 import { locationWorkflow, type LocationState } from "./locationAnswer";
 import type { SiteWork } from "./persistence";
 import type { Region } from "./schema";
@@ -26,8 +27,6 @@ const CategorySchema = z.enum(LOCATION_CATEGORIES as unknown as [LocationCategor
 export const PART_IDS = ["A", "B", "C", "D", "E", "F", "X"] as const;
 const PartId = z.enum(PART_IDS);
 export const PLACEMENTS = ["tool", "step3", "step4a", "step4b", "step5", "step6", "step7", "wrapup", "optional"] as const;
-/** Question ids: the draft's id, plus ".<toolId>" for tool-card questions (e.g. "A-what.abif"). */
-export const QUESTION_ID = /^[A-Z][A-Za-z0-9]*-[A-Za-z0-9-]+(\.[a-z0-9]+)?$/;
 
 const ShowWhen = z.discriminatedUnion("when", [
   z.object({ when: z.literal("always") }).strict(),

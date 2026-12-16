@@ -362,7 +362,7 @@ describe("guided questions in the report (optional field)", () => {
   const LONG = "I looked at the peak heights and the quality bars along the read.";
   const withAnswers = (s: SiteWork, answers: Record<string, string>): SiteWork => {
     let w = { ...emptyWork(), sites: { [s.entryId]: s } };
-    for (const [id, t] of Object.entries(answers)) w = setSiteAnswer(w, s.entryId, id, t);
+    for (const [id, t] of Object.entries(answers)) w = setSiteAnswer(w, s.entryId, id, t, "2026-12-15T10:00:00.000Z");
     return w.sites[s.entryId]!;
   };
   const items = (r: ReturnType<typeof buildReport>) => r.questions!.parts.flatMap((p) => p.items);
