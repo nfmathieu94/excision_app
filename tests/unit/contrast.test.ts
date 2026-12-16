@@ -1,51 +1,135 @@
-// WCAG contrast of theme tokens that carry text (measured from src/index.css, light and dark).
-import { readFileSync } from "node:fs";
+// WCAG contrast of every theme × mode (tokens from src/core/theme.ts, the source of src/theme.generated.css),
+// and colour-vision-deficiency separation of the High Contrast base colours.
 import { describe, expect, it } from "vitest";
+import { THEMES, TOKENS, type Mode, type ThemeTokens } from "@/core/theme";
 
-const css = readFileSync("src/index.css", "utf8");
-function block(selector: string): string {
-  const i = css.indexOf(`${selector} {`);
-  if (i < 0) throw new Error(`no ${selector} block`);
-  return css.slice(i, css.indexOf("}", i));
+/** sRGB channel 0-255 → linear. */
+const lin = (c: number) => {
+  const v = c / 255;
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+};
+function rgb(hex: string): [number, number, number] {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) throw new Error(`not an opaque #rrggbb colour: ${hex}`);
+  return [0, 2, 4].map((i) => parseInt(m[1]!.slice(i, i + 2), 16)) as [number, number, number];
 }
-function token(selector: string, name: string): string {
-  const m = new RegExp(`${name}:\\s*([^;]+);`).exec(block(selector));
-  if (!m) throw new Error(`${name} missing in ${selector}`);
-  return m[1]!.trim();
-}
-
-/** Relative luminance of an `oklch(L C h)` colour (sRGB gamut-clipped). */
-function oklchLuminance(v: string): number {
-  const m = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/.exec(v);
-  if (!m) throw new Error(`not a plain oklch colour: ${v}`);
-  const [L, C, H] = [Number(m[1]), Number(m[2]), (Number(m[3]) * Math.PI) / 180];
-  const a = C * Math.cos(H);
-  const b = C * Math.sin(H);
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const clip = (x: number) => Math.min(1, Math.max(0, x));
-  const r = clip(4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s);
-  const g = clip(-1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s);
-  const bl = clip(-0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-}
-const contrast = (x: string, y: string) => {
-  const [a, b] = [oklchLuminance(x), oklchLuminance(y)].sort((p, q) => q - p);
+const luminance = (hex: string) => {
+  const [r, g, b] = rgb(hex).map(lin) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+export const contrast = (x: string, y: string) => {
+  const [a, b] = [luminance(x), luminance(y)].sort((p, q) => q - p);
   return (a! + 0.05) / (b! + 0.05);
 };
 
+type K = keyof ThemeTokens;
+/** [text, background, minimum ratio, what it is]. 4.5:1 for text, 3:1 for large text and graphics. */
+const PAIRS: [K, K, number, string][] = [
+  ["foreground", "background", 4.5, "body text on the page"],
+  ["foreground", "card", 4.5, "body text on cards"],
+  ["popoverForeground", "popover", 4.5, "tooltip text"],
+  ["foreground", "muted", 4.5, "text on muted panels"],
+  ["mutedForeground", "background", 4.5, "muted text on the page"],
+  ["mutedForeground", "card", 4.5, "muted text on cards"],
+  ["mutedForeground", "muted", 4.5, "muted text on muted panels"],
+  ["primaryForeground", "primary", 4.5, "button text"],
+  ["primary", "card", 4.5, "accent-coloured text and links on cards"],
+  ["primary", "background", 4.5, "accent-coloured text and links on the page"],
+  ["secondaryForeground", "secondary", 4.5, "text on secondary panels"],
+  ["accentForeground", "accent", 4.5, "text on accent panels"],
+  ["destructive", "card", 4.5, "error text"],
+  ["warn", "card", 4.5, "warning text"],
+  ["ok", "card", 4.5, "‘ok’ text"],
+  ["bad", "card", 4.5, "‘below the limit’ text"],
+  ["element", "card", 4.5, "mPing element bases"],
+  ["num", "card", 4.5, "step and read numbers"],
+  ["tsdForeground", "tsd", 4.5, "TSD flag text"],
+  ["foreground", "tsd", 4.5, "alignment bases on the TSD highlight"],
+  ["foreground", "mismatch", 4.5, "bases on a mismatch"],
+  ["foreground", "ins", 4.5, "bases on an insertion"],
+  ["foreground", "del", 4.5, "bases on a deletion"],
+  ["tsdEdge", "card", 3, "the amber site line in the genome browser"],
+  ["ring", "background", 3, "focus ring on the page"],
+  ["ring", "card", 3, "focus ring on cards"],
+  ["baseA", "chromSurface", 4.5, "A glyphs on the chromatogram"],
+  ["baseC", "chromSurface", 4.5, "C glyphs on the chromatogram"],
+  ["baseG", "chromSurface", 4.5, "G glyphs on the chromatogram"],
+  ["baseT", "chromSurface", 4.5, "T glyphs on the chromatogram"],
+  ["baseA", "card", 4.5, "A in the legend"],
+  ["baseC", "card", 4.5, "C in the legend"],
+  ["baseG", "card", 4.5, "G in the legend"],
+  ["baseT", "card", 4.5, "T in the legend"],
+  ["chromMuted", "chromSurface", 4.5, "unknown bases and position numbers on the chromatogram"],
+  ["chromQual", "chromSurface", 3, "quality bars"],
+  ["chromHandle", "chromSurface", 3, "trim handles"],
+];
+
+const COMBOS = THEMES.flatMap((t) => (["light", "dark"] as Mode[]).map((m) => [t.id, m] as const));
+
 describe("theme contrast", () => {
   it("luminance helper matches known colours", () => {
-    expect(oklchLuminance("oklch(1 0 0)")).toBeCloseTo(1, 3);
-    expect(oklchLuminance("oklch(0 0 0)")).toBeCloseTo(0, 6);
+    expect(luminance("#ffffff")).toBeCloseTo(1, 6);
+    expect(luminance("#000000")).toBeCloseTo(0, 6);
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 6);
+    expect(contrast("#767676", "#ffffff")).toBeCloseTo(4.54, 2);
   });
 
-  it.each([":root", ".dark"])("site flag text on the TSD amber is ≥ 4.5:1 (%s)", (theme) => {
-    expect(contrast(token(theme, "--tsd-foreground"), token(theme, "--tsd"))).toBeGreaterThanOrEqual(4.5);
+  describe.each(COMBOS)("%s / %s", (theme, mode) => {
+    const k = TOKENS[theme][mode];
+    it.each(PAIRS)("%s on %s ≥ %d:1 (%s)", (fg, bg, min) => {
+      expect(contrast(k[fg], k[bg])).toBeGreaterThanOrEqual(min);
+    });
+    it("light mode is light and dark mode is dark", () => {
+      if (mode === "light") expect(luminance(k.background)).toBeGreaterThan(0.6);
+      else expect(luminance(k.background)).toBeLessThan(0.05);
+    });
   });
 
-  it.each([":root", ".dark"])("alignment bases on the TSD highlight are ≥ 4.5:1 (%s)", (theme) => {
-    expect(contrast(token(theme, "--foreground"), token(theme, "--tsd"))).toBeGreaterThanOrEqual(4.5);
+  it("High Contrast keeps body text at AAA (≥ 7:1)", () => {
+    for (const m of ["light", "dark"] as const) {
+      const k = TOKENS.contrast[m];
+      expect(contrast(k.foreground, k.background)).toBeGreaterThanOrEqual(7);
+      expect(contrast(k.mutedForeground, k.background)).toBeGreaterThanOrEqual(7);
+      expect(contrast(k.primaryForeground, k.primary)).toBeGreaterThanOrEqual(7);
+      expect(contrast(k.border, k.background)).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+// Machado, Oliveira & Fernandes (2009) full-severity simulation matrices (linear RGB).
+const CVD: Record<string, number[][]> = {
+  protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  tritanopia: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+};
+/** OKLab of a linear-RGB triple. */
+function oklab([r, g, b]: number[]): [number, number, number] {
+  const c = (x: number) => Math.cbrt(Math.max(0, x));
+  const l = c(0.4122214708 * r! + 0.5363325363 * g! + 0.0514459929 * b!);
+  const m = c(0.2119034982 * r! + 0.6806995451 * g! + 0.1073969566 * b!);
+  const s = c(0.0883024619 * r! + 0.2817188376 * g! + 0.6299787005 * b!);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+function seen(hex: string, matrix?: number[][]): [number, number, number] {
+  const v = rgb(hex).map(lin);
+  return oklab(matrix ? matrix.map((row) => row.reduce((acc, x, i) => acc + x * v[i]!, 0)) : v);
+}
+const dist = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+/** Smallest OKLab distance between any two of A, C, G, T as seen with `matrix`. */
+function minSeparation(k: ThemeTokens, matrix?: number[][]): number {
+  const cols = [k.baseA, k.baseC, k.baseG, k.baseT].map((c) => seen(c, matrix));
+  let min = Infinity;
+  for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) min = Math.min(min, dist(cols[i]!, cols[j]!));
+  return min;
+}
+
+describe("colour-blind-safe bases (High Contrast)", () => {
+  it.each(["light", "dark"] as const)("A, C, G and T stay distinct under protanopia, deuteranopia and tritanopia (%s)", (mode) => {
+    for (const [name, mx] of Object.entries(CVD)) {
+      expect(minSeparation(TOKENS.contrast[mode], mx), name).toBeGreaterThan(0.1);
+    }
+  });
+  it("the check has teeth: the default red/green palette does not pass it for deuteranopia", () => {
+    expect(minSeparation(TOKENS.notebook.light, CVD.deuteranopia)).toBeLessThan(0.1);
   });
 });
