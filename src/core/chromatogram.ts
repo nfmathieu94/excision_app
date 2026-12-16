@@ -23,8 +23,6 @@ const BASES: readonly Base[] = ["A", "C", "G", "T"];
 /** Quality at which the grey bar is full height (KB basecaller tops out around Q60). */
 export const QUAL_FULL = 60;
 
-export const BASE_COLORS: Record<Base, string> = { A: "#15803d", C: "#1d4ed8", G: "#111827", T: "#b91c1c" };
-
 export const traceLength = (t: Trace): number => t.channels.A.length;
 
 export const sampleToX = (view: View, width: number, sample: number): number =>

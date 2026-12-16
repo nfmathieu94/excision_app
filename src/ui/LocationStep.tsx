@@ -215,7 +215,7 @@ function AnswerForm(props: { region: Region; error: string | null; onSubmit: (a:
           aria-describedby={`${justId}-count`}
           placeholder="e.g. which gene part the amber line crosses, or how far it is from the nearest gene and which way that gene points."
         />
-        <p id={`${justId}-count`} className={`text-xs ${enough ? "text-muted-foreground" : "text-amber-700 dark:text-amber-400"}`} aria-live="polite">
+        <p id={`${justId}-count`} className={`text-xs ${enough ? "text-muted-foreground" : "text-warn"}`} aria-live="polite">
           {n} / {MIN_TEXT_CHARS} letters{enough ? " ✓" : ` — write at least ${MIN_TEXT_CHARS} (spaces don't count)`}
         </p>
       </div>
@@ -312,7 +312,7 @@ function Recorded(props: {
 
           {reconcile && (
             <form
-              className="space-y-3 rounded-xl border border-amber-500/50 p-4"
+              className="space-y-3 rounded-xl border border-tsd-edge/60 p-4"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (final && letters(text) >= MIN_TEXT_CHARS) props.onReconcile(text, final);

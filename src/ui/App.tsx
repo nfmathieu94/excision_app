@@ -65,6 +65,9 @@ import { Term } from "./Term";
 import { TraceLoader, type LoadedTrace } from "./TraceLoader";
 import { loadAppData, loadDemoFile, loadLocus, loadManifest, loadRegion, type AppData, type Manifest } from "./data";
 import { chromatogramSnapshot } from "./chromatogramSnapshot";
+import { ThemePicker } from "./ThemePicker";
+import { getThemeState } from "./themeStore";
+import { TOKENS } from "@/core/theme";
 import { ReportView } from "./ReportView";
 import { MsaView } from "./MsaView";
 import { GeneLinks, QuestionBlock, ToolCard, OptionalBadge } from "./Questions";
@@ -312,7 +315,8 @@ export function App() {
   const captureSnapshot = () => {
     const src = snapshotSource.current;
     if (!src) return;
-    const url = chromatogramSnapshot(src.trace, src.trim, src.highlight);
+    // Reports print on paper: the current theme's light palette.
+    const url = chromatogramSnapshot(src.trace, src.trim, src.highlight, TOKENS[getThemeState().theme].light);
     setSnapshots((m) => {
       const n = new Map(m);
       if (url) n.set(src.sha256, { url, trim: `${src.trim.start + 1}-${src.trim.end}` });
@@ -424,6 +428,8 @@ export function App() {
   const result =
     analysis?.result && file && analysis.request.trace === file.trace && analysis.request.entry === entry ? analysis.result : null;
   const analysisError = fresh ? (analysis.error ?? null) : null;
+  /** The read is being lined up (first run or a re-run after a trim/settings change). */
+  const analysing = request !== null && !fresh;
   const highlight = useMemo(() => junctionHighlight(result), [result]);
 
   // The open read as a saved record: metadata, trim, settings, log, alignment excerpt and its interpretation.
@@ -797,9 +803,12 @@ export function App() {
   }, [interp.phase, lastAction]);
 
   return (
-    <div className="app-shell min-h-dvh">
-      <header className={`mx-auto max-w-5xl px-4 pt-8 pb-4 sm:px-6 sm:pt-12 ${view.kind === "workflow" ? "" : "print:hidden"}`}>
-        <p className="eyebrow">Rice genetics lab · Sanger read explorer</p>
+    <div className="app-shell min-h-dvh" data-analysing={analysing || undefined}>
+      <header className={`mx-auto max-w-5xl px-4 pt-6 pb-4 sm:px-6 sm:pt-8 ${view.kind === "workflow" ? "" : "print:hidden"}`}>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:mb-7">
+          <p className="eyebrow">Rice genetics lab · Sanger read explorer</p>
+          <ThemePicker />
+        </div>
         <h1 className="font-display mt-1 text-4xl font-semibold tracking-tight sm:text-5xl">{APP_NAME}</h1>
         <p className="mt-3 max-w-2xl text-base text-muted-foreground">
           mPing is a small jumping gene in rice. When it jumps out of a site it can leave a{" "}

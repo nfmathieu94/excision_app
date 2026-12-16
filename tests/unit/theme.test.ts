@@ -88,7 +88,6 @@ function boot(storage: unknown, systemDark: boolean | "throws") {
     if (systemDark === "throws") throw new Error("no matchMedia");
     return { matches: systemDark };
   };
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval
   new Function("document", "localStorage", "matchMedia", themeBootScript())({ documentElement: el }, storage, matchMedia);
   return { attrs: Object.fromEntries(attrs), colorScheme: el.style.colorScheme };
 }
