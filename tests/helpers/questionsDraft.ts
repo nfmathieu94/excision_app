@@ -9,6 +9,8 @@
 export interface DraftQuestion {
   id: string;
   text: string;
+  /** The item carries the draft's bold "**Optional.**" label. */
+  optional: boolean;
 }
 
 const ITEM = /^(\s*)- (.*)$/;
@@ -44,7 +46,8 @@ export function parseDraftQuestions(markdown: string): DraftQuestion[] {
       if (sub) parts.push(`\n- ${sub[2]}`);
       else parts.push(` ${l.trim()}`);
     }
-    out.push({ id: def[1]!, text: studentText(parts.join("")) });
+    const md = parts.join("");
+    out.push({ id: def[1]!, text: studentText(md), optional: /\*\*Optional\.\*\*/.test(md) });
   }
   return out;
 }

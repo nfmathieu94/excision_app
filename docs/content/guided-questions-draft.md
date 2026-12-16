@@ -147,8 +147,14 @@ what to conclude)*:
   - `D-intergenic` — Is this site "junk"? Argue for and against. Consider elements a gene-model track may not show
     (enhancers, non-coding RNAs, chromatin structure, other transposons) and effects on genes further away.
 
+*Instructor note 2026-12-15: "Inside an exon of a non-coding gene" has no follow-up on purpose. That category never
+occurs in the MSU7 data used here, so students will not reach it; the app shows no follow-up if they choose it.*
+
 Outcome-specific hypotheses *(added to the above, chosen by the student's final footprint call)*:
 
+- **Footprint (insertion / deletion / complex)** — `D-fp-impact` — Your site carries a footprint. Compare two
+  versions of the plant: one where mPing left without a trace and one with your footprint. Would you expect them to
+  differ? Explain why or why not, using the size of the change and where it sits.
 - **Precise excision** — `D-pe-impact` — If the sequence is restored, what does that imply about the plant
   compared with its parent that carried mPing here? Could there be any lasting effect?
 - **mPing still present** — `D-ui-impact` — Hypothesise how an mPing copy at this position might affect the nearby

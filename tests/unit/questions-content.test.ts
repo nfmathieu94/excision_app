@@ -11,7 +11,7 @@ const baseId = (id: string) => id.split(".")[0]!;
 
 describe("questions.json matches the approved draft", () => {
   it("the draft parser finds every question (sanity)", () => {
-    expect(draftQs.length).toBe(36);
+    expect(draftQs.length).toBe(37);
     expect(new Set(draftQs.map((q) => q.id)).size).toBe(draftQs.length);
     // Instructor notes and the Optional label are not student-facing.
     const peers = draftQs.find((q) => q.id === "X-peers")!;
@@ -41,8 +41,46 @@ describe("questions.json matches the approved draft", () => {
     }
   });
 
-  it("only the X- questions are optional", () => {
-    for (const q of CONTENT.questions) expect(q.kind === "optional", q.id).toBe(q.id.startsWith("X-"));
+  it("a question is optional exactly when the draft labels it **Optional.**", () => {
+    const optional = new Map(draftQs.map((d) => [d.id, d.optional]));
+    expect([...optional].filter(([, o]) => o).map(([id]) => id)).toEqual(["X-peers", "X-parents", "X-mping", "X-creative"]);
+    for (const q of CONTENT.questions) expect(q.kind === "optional", q.id).toBe(optional.get(baseId(q.id)));
+  });
+
+  it("each question's condition matches the draft's placement (expected table)", () => {
+    const FP = ["insertion_footprint", "deletion_footprint", "complex_footprint"];
+    const FLANK = [1, 2, 3, 4, 5].flatMap((b) => [`${b}kb_upstream`, `${b}kb_downstream`]);
+    const afterFp = (finalCall?: string[]) => ({ when: "afterFootprintReveal", ...(finalCall ? { finalCall } : {}) });
+    const afterLoc = (o: { finalCategory?: string[]; finalCall?: string[] } = {}) => ({ when: "afterLocationReveal", ...o });
+    const EXPECTED: Record<string, object> = {
+      "C-compare": afterFp(),
+      "C-mechanism": afterFp(),
+      "C-fp-origin": afterFp(FP),
+      "C-fp-frame": afterFp(FP),
+      "C-pe-meaning": afterFp(["precise_excision"]),
+      "C-ui-why": afterFp(["unchanged_insertion"]),
+      "C-inc-next": afterFp(["inconclusive"]),
+      "D-gene": afterLoc(),
+      "D-hypothesis": afterLoc(),
+      "D-cds": afterLoc({ finalCategory: ["CDS"] }),
+      "D-utr": afterLoc({ finalCategory: ["five_prime_UTR", "three_prime_UTR"] }),
+      "D-intron": afterLoc({ finalCategory: ["intron"] }),
+      "D-flank": afterLoc({ finalCategory: FLANK }),
+      "D-intergenic": afterLoc({ finalCategory: ["intergenic"] }),
+      "D-fp-impact": afterLoc({ finalCall: FP }),
+      "D-pe-impact": afterLoc({ finalCall: ["precise_excision"] }),
+      "D-ui-impact": afterLoc({ finalCall: ["unchanged_insertion"] }),
+      "D-inc-impact": afterLoc({ finalCall: ["inconclusive"] }),
+      "E-experiment": afterLoc(),
+      "E-confirm": afterLoc(),
+      "E-limits": afterLoc(),
+    };
+    for (const q of CONTENT.questions) {
+      const want = EXPECTED[baseId(q.id)] ?? { when: "always" };
+      expect(q.showWhen, q.id).toEqual(want);
+      // Parts A, B, F and X are visible from the start; C after the footprint reveal; D and E after the location reveal.
+      expect(q.showWhen.when, q.id).toBe({ C: "afterFootprintReveal", D: "afterLocationReveal", E: "afterLocationReveal" }[q.part as "C"] ?? "always");
+    }
   });
 });
 

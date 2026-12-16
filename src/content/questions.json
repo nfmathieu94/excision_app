@@ -474,6 +474,21 @@
       "text": "Is this site \"junk\"? Argue for and against. Consider elements a gene-model track may not show (enhancers, non-coding RNAs, chromatin structure, other transposons) and effects on genes further away."
     },
     {
+      "id": "D-fp-impact",
+      "part": "D",
+      "placement": "step7",
+      "kind": "required",
+      "showWhen": {
+        "when": "afterLocationReveal",
+        "finalCall": [
+          "insertion_footprint",
+          "deletion_footprint",
+          "complex_footprint"
+        ]
+      },
+      "text": "Your site carries a footprint. Compare two versions of the plant: one where mPing left without a trace and one with your footprint. Would you expect them to differ? Explain why or why not, using the size of the change and where it sits."
+    },
+    {
       "id": "D-pe-impact",
       "part": "D",
       "placement": "step7",

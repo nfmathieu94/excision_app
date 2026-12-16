@@ -32,7 +32,7 @@ const OUTCOME_IDS = {
   inconclusive: ["C-inc-next"],
 };
 const CATEGORY_IDS = ["D-cds", "D-utr", "D-intron", "D-flank", "D-intergenic"];
-const IMPACT_IDS = ["D-pe-impact", "D-ui-impact", "D-inc-impact"];
+const IMPACT_IDS = ["D-fp-impact", "D-pe-impact", "D-ui-impact", "D-inc-impact"];
 
 function interp(student: CallType, app: CallType, opts: { reconcile?: CallType; complete?: boolean; revealed?: boolean } = {}): InterpretationState {
   let s = interpretationReducer(initialInterpretation(), { type: "submit", call: student, justification: TEXT });
@@ -141,9 +141,9 @@ describe("visibleQuestions", () => {
     inconclusive: OUTCOME_IDS.inconclusive,
   };
   const impactFor: Record<CallType, string[]> = {
-    insertion_footprint: [],
-    deletion_footprint: [],
-    complex_footprint: [],
+    insertion_footprint: ["D-fp-impact"],
+    deletion_footprint: ["D-fp-impact"],
+    complex_footprint: ["D-fp-impact"],
     precise_excision: ["D-pe-impact"],
     unchanged_insertion: ["D-ui-impact"],
     inconclusive: ["D-inc-impact"],
