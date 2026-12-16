@@ -5,7 +5,7 @@ import { parseAbif } from "@/core/abif";
 import { classifyEntry, type CallResult, type CallType } from "@/core/classify";
 import { initialInterpretation, interpretationReducer as reduce, type InterpretationState } from "@/core/interpretation";
 import { locationWorkflow as W, type AppLocation, type LocationState } from "@/core/locationAnswer";
-import { emptyWork, setSiteLocation, upsertRead, type ReadWork, type SiteWork } from "@/core/persistence";
+import { emptyWork, setSiteAnswer, setSiteLocation, upsertRead, type ReadWork, type SiteWork } from "@/core/persistence";
 import {
   alignmentExcerpt,
   buildReport,
@@ -99,7 +99,7 @@ const site = (reads: ReadWork[], location?: LocationState, explanation: string |
   let w = emptyWork();
   for (const r of reads) w = upsertRead(w, entryId, r);
   if (location) w = setSiteLocation(w, entryId, location, explanation);
-  return w.sites[entryId] ?? { entryId, reads: [], location: W.initial(), locationExplanation: null };
+  return w.sites[entryId] ?? { entryId, reads: [], location: W.initial(), locationExplanation: null, answers: {} };
 };
 
 describe("buildReport", () => {
@@ -250,7 +250,7 @@ describe("JSON round trip and parseReport", () => {
     if (!back.ok) return;
     expect(back.report).toEqual(report);
     expect(reportToJson(back.report)).toBe(json);
-    expect(Object.keys(JSON.parse(json))).toEqual(["schema", "version", "generatedAt", "example", "app", "data", "student", "site", "reads", "location"]);
+    expect(Object.keys(JSON.parse(json))).toEqual(["schema", "version", "generatedAt", "example", "app", "data", "student", "site", "reads", "location", "questions"]);
     // Key order does not depend on the order fields were written in.
     const shuffled = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(json)).reverse()));
     const again = parseReport(shuffled);
@@ -344,7 +344,7 @@ describe("optional multiple alignment (msa)", () => {
   it("round-trips between reads and location when given", () => {
     expect(withMsa.msa).toEqual(MSA);
     const json = reportToJson(withMsa);
-    expect(Object.keys(JSON.parse(json))).toEqual(["schema", "version", "generatedAt", "example", "app", "data", "student", "site", "reads", "msa", "location"]);
+    expect(Object.keys(JSON.parse(json))).toEqual(["schema", "version", "generatedAt", "example", "app", "data", "student", "site", "reads", "msa", "location", "questions"]);
     const back = parseReport(json);
     expect(back.ok && back.report.msa).toEqual(MSA);
   });
@@ -354,5 +354,55 @@ describe("optional multiple alignment (msa)", () => {
     expect(parseReport({ ...raw, msa: { ...raw.msa, extra: 1 } }).ok).toBe(false);
     expect(parseReport({ ...raw, msa: { ...raw.msa, excerpt: "x".repeat(20_001) } }).ok).toBe(false);
     expect(parseReport({ ...raw, msa: { ...raw.msa, tool: "ClustalW" } }).ok).toBe(false);
+  });
+});
+
+describe("guided questions in the report (optional field)", () => {
+  const a = analyseDemo("demo-1");
+  const LONG = "I looked at the peak heights and the quality bars along the read.";
+  const withAnswers = (s: SiteWork, answers: Record<string, string>): SiteWork => {
+    let w = { ...emptyWork(), sites: { [s.entryId]: s } };
+    for (const [id, t] of Object.entries(answers)) w = setSiteAnswer(w, s.entryId, id, t, "2026-12-15T10:00:00.000Z");
+    return w.sites[s.entryId]!;
+  };
+  const items = (r: ReturnType<typeof buildReport>) => r.questions!.parts.flatMap((p) => p.items);
+
+  it("before any reveal: parts A, B, F and Optional only, nothing outcome-specific; answered/not answered per question", () => {
+    const s = withAnswers(site([readWork(a, SHA_R, interp("precise_excision", null, false))]), { "B3-quality": LONG, "B3-trim": "too short", "X-mping": LONG });
+    const r = buildReport(s, meta(a));
+    expect(r.questions!.parts.map((p) => p.part)).toEqual(["A", "B", "F", "X"]);
+    const all = items(r);
+    expect(all.some((q) => /^[CDE]-/.test(q.id))).toBe(false);
+    expect(all.find((q) => q.id === "B3-quality")).toMatchObject({ answer: LONG, answered: true, kind: "required" });
+    expect(all.find((q) => q.id === "B3-trim")).toMatchObject({ answer: "too short", answered: false });
+    expect(all.find((q) => q.id === "B4-junction")).toMatchObject({ answer: null, answered: false });
+    expect(all.find((q) => q.id === "X-mping")).toMatchObject({ kind: "optional", answered: true });
+    const tool = all.find((q) => q.id === "A-what.abif")!;
+    expect(tool.tool).toMatch(/^AB1 \(ABIF\)/);
+    expect(tool.text).toMatch(/^Look up this tool/);
+  });
+
+  it("after the footprint and location reveals: the branches for the student's own final answers", () => {
+    const s = withAnswers(site([readWork(a, SHA_R, interp("precise_excision", a.result))], locationDone(), "Explained."), {});
+    const ids = items(buildReport(s, meta(a))).map((q) => q.id);
+    expect(ids).toEqual(expect.arrayContaining(["C-compare", "C-pe-meaning", "D-gene", "D-pe-impact", "E-experiment"]));
+    expect(ids).not.toContain("C-fp-origin");
+  });
+
+  it("round-trips; reports without questions (older ones) still parse; tampering is rejected", () => {
+    const r = buildReport(withAnswers(site([readWork(a, SHA_R, interp("precise_excision", a.result))]), { "B3-quality": LONG }), meta(a));
+    const json = reportToJson(r);
+    const back = parseReport(json);
+    expect(back.ok && back.report.questions).toEqual(r.questions);
+    const raw = JSON.parse(json);
+    const { questions: _q, ...old } = raw;
+    void _q;
+    expect(parseReport(old).ok).toBe(true);
+    const flip = JSON.parse(json);
+    flip.questions.parts[0].items[0].answered = true; // no answer, so it cannot be answered
+    expect(parseReport(flip).ok).toBe(false);
+    const extra = JSON.parse(json);
+    extra.questions.parts[0].items[0].hint = "x";
+    expect(parseReport(extra).ok).toBe(false);
   });
 });

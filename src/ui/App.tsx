@@ -17,6 +17,7 @@ import { appLocation, explainLocation, locationWorkflow, type LocationAction, ty
 import {
   browserStorage,
   clearWork,
+  emptySite,
   emptyWork,
   evidenceOf,
   frozenEvidence,
@@ -31,6 +32,8 @@ import {
   withFrozenEvidence,
   snapshotBasis,
   type ReadEvidence,
+  answerTexts,
+  setSiteAnswer,
   setSiteLocation,
   siteFootprintComplete,
   upsertRead,
@@ -43,6 +46,7 @@ import { msaRowSource, frozenRequest } from "@/core/msaEvidence";
 import { buildMsaInput, type MsaInput, type MsaReadSource } from "@/core/msaInput";
 import { alignmentExcerpt, buildReport, MAX_REPORT_FILE_BYTES, parseReport, siteInfo, type ReportMsa, type ReportV1 } from "@/core/report";
 import { CALL_INFO } from "@/core/presentation";
+import { CONTENT, lookupGeneIds, questionState, visibleQuestions, type Placement } from "@/core/questions";
 import { DEFAULT_SETTINGS, type AnalysisSettings } from "@/core/settings";
 import { mottTrim } from "@/core/trim";
 import type { Demo, Region } from "@/core/schema";
@@ -63,6 +67,7 @@ import { loadAppData, loadDemoFile, loadLocus, loadManifest, loadRegion, type Ap
 import { chromatogramSnapshot } from "./chromatogramSnapshot";
 import { ReportView } from "./ReportView";
 import { MsaView } from "./MsaView";
+import { GeneLinks, QuestionBlock, ToolCard, OptionalBadge } from "./Questions";
 
 /** Wait this long after the last trim/settings change before re-running the analysis. */
 const ANALYSIS_DEBOUNCE_MS = 200;
@@ -563,7 +568,7 @@ export function App() {
     if (view.kind !== "report" || !data) return null;
     const e = data.entries.find((x) => x.entryId === view.entryId);
     if (!e) return null;
-    const site: SiteWork = effectiveWork.sites[view.entryId] ?? { entryId: e.entryId, reads: [], location: locationWorkflow.initial(), locationExplanation: null };
+    const site: SiteWork = effectiveWork.sites[view.entryId] ?? emptySite(e.entryId);
     return buildReport(site, {
       generatedAt: view.generatedAt,
       appVersion: __APP_VERSION__,
@@ -638,10 +643,35 @@ export function App() {
   const siteWork = entry ? effectiveWork.sites[entry.entryId] : undefined;
   const otherSavedReads = siteWork?.reads.filter((r) => r.sha256 !== file?.info.sha256) ?? [];
   const siteDone = siteFootprintComplete(siteWork);
-  const restoredSites = Object.values(initial.work.sites).filter((x) => x.reads.length > 0 || x.location.phase !== "evidence").length;
+  const restoredSites = Object.values(initial.work.sites).filter(
+    (x) => x.reads.length > 0 || x.location.phase !== "evidence" || Object.values(x.answers).some((a) => a.text.trim() !== ""),
+  ).length;
   const storageNotice = storageWarning(initial.status, saveProblem);
 
   const demo = data?.demos.find((d) => d.id === file?.info.demoId);
+
+  // Guided questions for this site. Outcome-specific ones are in `shownQs` only after the reveal and follow the
+  // student's own final answers (core/questions.ts); answers autosave with the site's work and never gate a step.
+  const qState = useMemo(() => questionState(siteWork), [siteWork]);
+  const shownQs = useMemo(() => visibleQuestions(CONTENT, qState), [qState]);
+  const at = (placement: Placement) => shownQs.filter((q) => q.placement === placement);
+  const siteAnswers = useMemo(() => answerTexts(siteWork), [siteWork]);
+  const answerProps = {
+    answers: siteAnswers,
+    disabled: !entry,
+    onAnswer: (questionId: string, text: string) => {
+      if (!entry) return;
+      const id = entry.entryId;
+      // The edit time lets two open tabs keep the newest edit of each answer (persistence.ts mergeWork).
+      const editedAt = new Date().toISOString();
+      setWork((w) => setSiteAnswer(w, id, questionId, text, editedAt));
+    },
+  };
+  const toolCard = (toolId: string) => {
+    const tool = CONTENT.tools.find((t) => t.id === toolId);
+    return tool ? <ToolCard tool={tool} questions={shownQs.filter((q) => q.toolId === toolId)} {...answerProps} /> : null;
+  };
+  const geneIds = unlocked ? lookupGeneIds(loc, region) : [];
 
   const changeSelection = (s: Selection) => {
     setCleared(false);
@@ -859,6 +889,7 @@ export function App() {
               )}
             </div>
           )}
+          {toolCard("abif")}
         </StepCard>
 
         <StepCard
@@ -889,6 +920,8 @@ export function App() {
           ) : (
             <p className="text-sm text-muted-foreground">Open a file or an example in step 2 to see its chromatogram.</p>
           )}
+          {toolCard("trim")}
+          <QuestionBlock testId="questions-step3" eyebrow="Evidence questions" title="Read the chromatogram" questions={at("step3")} {...answerProps} />
         </StepCard>
 
         <StepCard
@@ -902,80 +935,95 @@ export function App() {
             </>
           }
         >
-          {!ready && (
-            <p className="text-sm text-muted-foreground">
-              {file ? "Pick the RIL and site in step 1 to compare this read." : "Pick a site and open a read first."}
-            </p>
-          )}
-          {ready && !result && !analysisError && <p className="text-sm text-muted-foreground">Lining up your read…</p>}
-          {analysisError && (
-            <Alert variant="destructive">
-              <AlertTitle>The analysis could not run</AlertTitle>
-              <AlertDescription>{analysisError}</AlertDescription>
-            </Alert>
-          )}
-          {result && entry && (
-            <>
-              <div className="tools flex flex-wrap items-center gap-2 rounded-xl bg-muted/60 p-2" role="group" aria-label="Troubleshooting tools">
-                <span className="eyebrow px-1">Troubleshoot</span>
-                <Button variant="outline" size="sm" onClick={flipOrientation}>
-                  Flip orientation
-                </Button>
-                {forceOrientation && (
+          <div className="substep" data-testid="substep-4a" role="group" aria-labelledby="substep-4a-title">
+            <h3 id="substep-4a-title" className="substep-head" aria-label="4a. Pairwise alignment">
+              <span className="substep-num" aria-hidden>4a</span>
+              <span className="font-display text-lg font-semibold">Pairwise alignment</span>
+            </h3>
+            <p className="-mt-2 text-xs text-muted-foreground">Your read against each expected sequence, one at a time.</p>
+            {toolCard("sw")}
+            {!ready && (
+              <p className="text-sm text-muted-foreground">
+                {file ? "Pick the RIL and site in step 1 to compare this read." : "Pick a site and open a read first."}
+              </p>
+            )}
+            {ready && !result && !analysisError && <p className="text-sm text-muted-foreground">Lining up your read…</p>}
+            {analysisError && (
+              <Alert variant="destructive">
+                <AlertTitle>The analysis could not run</AlertTitle>
+                <AlertDescription>{analysisError}</AlertDescription>
+              </Alert>
+            )}
+            {result && entry && (
+              <>
+                <div className="tools flex flex-wrap items-center gap-2 rounded-xl bg-muted/60 p-2" role="group" aria-label="Troubleshooting tools">
+                  <span className="eyebrow px-1">Troubleshoot</span>
+                  <Button variant="outline" size="sm" onClick={flipOrientation}>
+                    Flip orientation
+                  </Button>
+                  {forceOrientation && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setForceOrientation(undefined);
+                        logTool("orientation", "let the app choose");
+                      }}
+                    >
+                      Let the app choose the strand
+                    </Button>
+                  )}
                   <Button
-                    variant="ghost"
+                    variant={showSecondary ? "default" : "outline"}
                     size="sm"
+                    aria-pressed={showSecondary}
                     onClick={() => {
-                      setForceOrientation(undefined);
-                      logTool("orientation", "let the app choose");
+                      setShowSecondary((v) => !v);
+                      logTool("second peaks", showSecondary ? "hidden" : "shown");
                     }}
                   >
-                    Let the app choose the strand
+                    {showSecondary ? "Hide second peaks" : "Show second peaks"}
                   </Button>
+                  <span className="text-xs text-muted-foreground">
+                    Strand: {forceOrientation ? `${forceOrientation} (you chose)` : `${result.best?.orientation ?? "—"} (app chose)`}. To
+                    change the trim, use step 3.
+                  </span>
+                </div>
+                <AlignmentView result={result} chrom={locus?.chrom ?? ""} showSecondary={showSecondary} maxSecondaryRatio={settings.maxSecondaryRatio} />
+                {!fresh && <p className="text-xs text-muted-foreground" aria-live="polite">Updating…</p>}
+                {toolLog.length > 0 && (
+                  <details className="text-xs text-muted-foreground">
+                    <summary className="cursor-pointer">Your troubleshooting log ({toolLog.length})</summary>
+                    <ol className="mt-1 list-decimal pl-5" data-testid="tool-log">
+                      {toolLog.map((t) => (
+                        <li key={t.n}>
+                          {t.tool}: {t.detail}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
                 )}
-                <Button
-                  variant={showSecondary ? "default" : "outline"}
-                  size="sm"
-                  aria-pressed={showSecondary}
-                  onClick={() => {
-                    setShowSecondary((v) => !v);
-                    logTool("second peaks", showSecondary ? "hidden" : "shown");
-                  }}
-                >
-                  {showSecondary ? "Hide second peaks" : "Show second peaks"}
-                </Button>
-                <span className="text-xs text-muted-foreground">
-                  Strand: {forceOrientation ? `${forceOrientation} (you chose)` : `${result.best?.orientation ?? "—"} (app chose)`}. To
-                  change the trim, use step 3.
-                </span>
-              </div>
-              <AlignmentView result={result} chrom={locus?.chrom ?? ""} showSecondary={showSecondary} maxSecondaryRatio={settings.maxSecondaryRatio} />
-              {msaInput && (
-                <MsaView
-                  key={entry.entryId}
-                  entryId={entry.entryId}
-                  chrom={locus?.chrom ?? ""}
-                  input={msaInput}
-                  notOpen={msaNotOpen}
-                  onResult={onMsaResult}
-                />
-              )}
-              {!fresh && <p className="text-xs text-muted-foreground" aria-live="polite">Updating…</p>}
-              {toolLog.length > 0 && (
-                <details className="text-xs text-muted-foreground">
-                  <summary className="cursor-pointer">Your troubleshooting log ({toolLog.length})</summary>
-                  <ol className="mt-1 list-decimal pl-5" data-testid="tool-log">
-                    {toolLog.map((t) => (
-                      <li key={t.n}>
-                        {t.tool}: {t.detail}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              )}
-            </>
-          )}
-          {ready && <AdvancedSettings settings={settings} onChange={changeSettings} error={null} />}
+              </>
+            )}
+            {ready && <AdvancedSettings settings={settings} onChange={changeSettings} error={null} />}
+            <QuestionBlock testId="questions-step4a" eyebrow="Evidence questions" title="Read the alignment" questions={at("step4a")} {...answerProps} />
+          </div>
+          <div className="substep" data-testid="substep-4b" role="group" aria-labelledby="substep-4b-title">
+            <h3 id="substep-4b-title" className="substep-head" aria-label="4b. Multiple alignment">
+              <span className="substep-num" aria-hidden>4b</span>
+              <span className="font-display text-lg font-semibold">Multiple alignment</span>
+            </h3>
+            <p className="-mt-2 text-xs text-muted-foreground">All your reads and both expected sequences together.</p>
+            {toolCard("muscle")}
+            {result && entry && msaInput ? (
+              <MsaView key={entry.entryId} entryId={entry.entryId} chrom={locus?.chrom ?? ""} input={msaInput} notOpen={msaNotOpen} onResult={onMsaResult} />
+            ) : (
+              <p className="msa-placeholder" data-testid="msa-placeholder">
+                {file ? "Your reads will line up here once this read has been compared in 4a." : "Open a read in step 2 to line up all your reads here."}
+              </p>
+            )}
+            <QuestionBlock testId="questions-step4b" eyebrow="Evidence question" title="Two ways of aligning" questions={at("step4b")} {...answerProps} />
+          </div>
         </StepCard>
 
         <StepCard n={5} title="Your interpretation" state={interp.phase === "evidence" ? (ready ? "active" : "todo") : "done"} lede="Decide what happened at this site before you see the app's answer.">
@@ -1001,6 +1049,7 @@ export function App() {
               Start over
             </Button>
           )}
+          <QuestionBlock testId="questions-step5" eyebrow="Evidence question" title="How sure are you?" questions={at("step5")} {...answerProps} />
         </StepCard>
 
         <StepCard n={6} headingRef={step6Heading} title="Compare with the automatic analysis" state={revealed ? "active" : "todo"} lede="The app's own call, the evidence it used, and where you agree or differ.">
@@ -1029,6 +1078,18 @@ export function App() {
               )}
             </div>
           )}
+          {/* Gated on the read on screen (its call revealed here, in step 6). With no read open (e.g. after a reload,
+              when traces are not kept) the site's own revealed reads count, so saved answers stay reachable. */}
+          {(file ? revealed : qState.footprintRevealed) && (
+            <QuestionBlock
+              testId="questions-step6"
+              eyebrow="Footprint reflection"
+              title="Explain the result"
+              intro="These questions follow your own final call. Answer them in biological terms; there is no single right wording."
+              questions={at("step6")}
+              {...answerProps}
+            />
+          )}
         </StepCard>
         <StepCard
           n={7}
@@ -1036,6 +1097,7 @@ export function App() {
           state={!unlocked || !entry ? "todo" : loc.phase === "complete" ? "done" : "active"}
           lede="The rice gene models around your site. Work out where the site lies relative to the genes before you see the app's answer."
         >
+          {toolCard("annotation")}
           {unlocked ? (
           <LocationStep
             entryId={entry?.entryId ?? ""}
@@ -1054,6 +1116,41 @@ export function App() {
               Finish your footprint interpretation first; then place the site in its genomic context.
             </p>
           )}
+          {unlocked && qState.locationRevealed && (
+            <>
+              <QuestionBlock
+                testId="questions-step7-d"
+                eyebrow="Genome context and impact on the host"
+                title="What could this change do to the plant?"
+                intro="Use the links to read about the genes near your site. The follow-up questions match your own final answers."
+                questions={at("step7").filter((q) => q.part === "D")}
+                {...answerProps}
+              >
+                <GeneLinks ids={geneIds} />
+              </QuestionBlock>
+              <QuestionBlock
+                testId="questions-step7-e"
+                eyebrow="Test your hypothesis"
+                title="Design an experiment"
+                questions={at("step7").filter((q) => q.part === "E")}
+                {...answerProps}
+              />
+            </>
+          )}
+          <QuestionBlock testId="questions-wrapup" eyebrow="Wrap-up" title="Before you get your report" questions={at("wrapup")} {...answerProps} />
+          <QuestionBlock
+            testId="questions-optional"
+            eyebrow="For ambitious students"
+            title="Optional questions"
+            optional
+            intro={
+              <>
+                Each one is marked <OptionalBadge />. Skip any of them: your report does not need them, and any you answer appear under “Optional”.
+              </>
+            }
+            questions={at("optional")}
+            {...answerProps}
+          />
           {unlocked && entry && (
             <div className="report-cta flex flex-wrap items-center gap-3 rounded-xl border-2 border-primary/40 p-4">
               <div className="min-w-0 flex-1">

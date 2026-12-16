@@ -376,6 +376,73 @@
   .rpt-foot-hash { @apply mt-1 block font-mono text-[0.65rem]; overflow-wrap: anywhere; }
 }
 
+/* Guided questions: notebook prompts. A rose margin rule (like the report sheet) carries each question's id; the
+   tool cards are index cards clipped into the step; "Optional" is a rubber stamp. */
+@layer components {
+  .substep-head { @apply flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b pb-1.5; }
+  .substep-num { font-family: var(--font-display); font-weight: 300; color: var(--num); font-size: 1.5rem; line-height: 1; font-variation-settings: "SOFT" 100, "WONK" 1; }
+  .substep { @apply space-y-4; }
+  .substep + .substep { @apply border-t-2 border-dotted pt-5; }
+  .msa-placeholder { @apply rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground; background: color-mix(in oklch, var(--muted) 45%, transparent); }
+
+  /* An index card: a rose rule under the heading line, a green clip on top. */
+  .tool-card {
+    @apply relative space-y-1 rounded-xl border px-4 pt-3 pb-3 shadow-xs;
+    border-top: 3px solid color-mix(in oklch, var(--primary) 70%, transparent);
+    background-color: var(--card);
+    background-image: linear-gradient(transparent 2.05rem, color-mix(in oklch, var(--destructive) 28%, transparent) 2.05rem, color-mix(in oklch, var(--destructive) 28%, transparent) calc(2.05rem + 1px), transparent calc(2.05rem + 1px));
+  }
+  .tool-name { @apply pt-1 text-base leading-snug font-semibold sm:text-lg; overflow-wrap: anywhere; }
+  .tool-qs > summary {
+    @apply mt-2 flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm font-medium;
+    background: color-mix(in oklch, var(--secondary) 55%, transparent);
+  }
+  .tool-qs > summary::-webkit-details-marker { display: none; }
+  .tool-qs > summary span:first-child::before { content: "▸"; display: inline-block; margin-right: 0.5ch; color: var(--num); transition: transform 0.15s; }
+  .tool-qs[open] > summary span:first-child::before { transform: rotate(90deg); }
+  .tool-qs > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .tool-qs[open] > .q-list { @apply mt-3; }
+
+  .q-block { @apply space-y-3 rounded-xl border p-4; background: color-mix(in oklch, var(--accent) 22%, var(--card)); }
+  .q-block[data-optional] { border-style: dashed; background: var(--card); }
+  .q-block-head { @apply flex flex-wrap items-end justify-between gap-2; }
+  .q-progress {
+    @apply inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums;
+    background: color-mix(in oklch, var(--muted-foreground) 12%, transparent); color: var(--muted-foreground);
+  }
+  .q-progress[data-complete] { background: color-mix(in oklch, var(--primary) 16%, transparent); color: var(--primary); }
+  .q-list { @apply space-y-4; }
+  .q-field {
+    position: relative; min-width: 0;
+    padding-left: 0.9rem; border-left: 2px solid color-mix(in oklch, var(--destructive) 35%, transparent);
+  }
+  .q-field[data-answered="true"] { border-left-color: color-mix(in oklch, var(--primary) 70%, transparent); }
+  .q-head { @apply flex flex-wrap items-center gap-2; }
+  .q-id { @apply font-mono text-[0.68rem] tracking-wide text-muted-foreground; }
+  .q-text { @apply mt-0.5 block text-sm leading-relaxed font-medium whitespace-pre-line; }
+  .q-input { @apply mt-1.5 bg-background/70; }
+  .q-count { @apply mt-1 text-xs text-muted-foreground tabular-nums; }
+  .q-count[data-done] { color: var(--primary); }
+  .q-optional {
+    @apply inline-block rounded px-1.5 py-px text-[0.62rem] font-bold tracking-[0.14em] uppercase;
+    color: var(--accent-foreground); border: 1.5px solid currentColor; transform: rotate(-2deg);
+    background: color-mix(in oklch, var(--accent) 60%, transparent);
+  }
+
+  .gene-links { @apply space-y-2 rounded-xl border p-3; background: color-mix(in oklch, var(--secondary) 35%, var(--card)); }
+  .gene-link {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring;
+    border-color: color-mix(in oklch, var(--primary) 50%, transparent); color: var(--primary); background: var(--card);
+  }
+
+  /* Report: the questions section. */
+  .rpt-q { @apply space-y-1 border-l-2 pl-3; border-color: color-mix(in oklch, var(--primary) 60%, transparent); }
+  .rpt-q[data-answered="false"] { border-color: color-mix(in oklch, var(--destructive) 45%, transparent); }
+  .rpt-q-text { @apply text-sm font-medium whitespace-pre-line; }
+  .rpt-q-missing { @apply text-sm italic text-muted-foreground; }
+  .rpt-part { @apply space-y-3; }
+}
+
 @media print {
   @page { margin: 14mm 12mm; }
   /* Paper is white: print with the light palette even when the screen is in dark mode. */
@@ -393,6 +460,10 @@
   .rpt-read:first-of-type { break-before: auto; }
   .rpt-answer, .rpt-figure, .rpt-field, .rpt-example, .rpt-others { break-inside: avoid; }
   .rpt-h2, .rpt-h3, .rpt-h4 { break-after: avoid; }
+  /* Long answers may run across pages; keep each question with the start of its answer. */
+  .rpt-q { break-inside: auto; }
+  .rpt-q-text { break-after: avoid; }
+  .rpt-q .rpt-quote { white-space: pre-wrap; orphans: 3; widows: 3; }
   .rpt-pre { overflow: visible; white-space: pre; font-size: 7.4pt; border-color: #ccc; background: #fff; }
   .rpt-chrom { max-width: 100%; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

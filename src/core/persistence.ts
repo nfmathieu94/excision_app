@@ -5,21 +5,23 @@
 // What is stored (nothing leaves the browser): per site (entryId), every read analysed for it — file name, SHA-256,
 // sample name, base count, demo id, orientation, trim, settings, troubleshooting log, the alignment excerpt text and
 // the footprint interpretation state — plus the site's location answer state and the explanation shown at its
-// reveal, the student's name/section (typed in the report view) and the last site picked. Never the trace itself
+// reveal, the site's guided-question answers (question id → text and time of the last edit), the student's name/section (typed in the report view) and the last site picked. Never the trace itself
 // (no channels, qualities or chromatogram images): to see a chromatogram again the student reopens the .ab1 file.
 //
 // Versioning: the key carries the major version (STORAGE_KEY) and the payload a `version` number. `migrateWork`
-// upgrades older payloads step by step through MIGRATIONS (empty while only version 1 exists); newer payloads are
-// refused without being overwritten on load.
+// upgrades older payloads step by step through MIGRATIONS; newer payloads are refused without being overwritten on
+// load. Version 2 (guided questions) added `answers` to every site; the key stays "…:v1" (it changes only if the
+// layout changes so much that a migration is impossible), so version-1 work is found and upgraded in place.
 import { z } from "zod";
 import type { Orientation } from "./classify";
 import type { InterpretationState } from "./interpretation";
 import { LOCATION_CATEGORIES } from "./location";
+import { QUESTION_ID } from "./questionId";
 import type { LocationState } from "./locationAnswer";
 import { CALL_TYPES } from "./presentation";
 import type { AnalysisSettings } from "./settings";
 
-export const WORK_VERSION = 1;
+export const WORK_VERSION = 2;
 export const STORAGE_KEY = "mping-excision-explorer:work:v1";
 /** A damaged payload is copied here before it is replaced, so nothing is lost silently. */
 export const BACKUP_KEY = `${STORAGE_KEY}:corrupt-backup`;
@@ -54,6 +56,14 @@ export interface SiteWork {
   location: LocationState;
   /** The explanation shown with the app's location at its reveal (needs the gene models, so it is kept). */
   locationExplanation: string | null;
+  /** Guided-question answers for this site: question id → the student's text (editable at any time) and when it was
+   *  last edited (ISO 8601, UTC), so two tabs merge each question by its newest edit. */
+  answers: Record<string, AnswerWork>;
+}
+
+export interface AnswerWork {
+  text: string;
+  updatedAt: string;
 }
 
 export interface SavedWork {
@@ -62,6 +72,9 @@ export interface SavedWork {
   lastEntryId: string | null;
   sites: Record<string, SiteWork>;
 }
+
+/** Longest answer kept (the report allows the same). */
+export const MAX_ANSWER_CHARS = 20_000;
 
 // ---- Schemas (validate what comes back from storage) -------------------------------------------------------------
 
@@ -159,6 +172,12 @@ const SiteWorkSchema = z
     reads: z.array(ReadWorkSchema),
     location: LocationStateSchema,
     locationExplanation: z.string().nullable(),
+    // Like every other field, one malformed answer makes the whole payload invalid: the load reports "corrupt",
+    // keeps a backup copy (BACKUP_KEY) and starts afresh, rather than silently dropping parts of the work.
+    answers: z.record(
+      z.string().regex(QUESTION_ID).max(100),
+      z.object({ text: z.string().max(MAX_ANSWER_CHARS), updatedAt: z.iso.datetime() }).strict(),
+    ),
   })
   .strict();
 
@@ -177,7 +196,7 @@ export function emptyWork(): SavedWork {
   return { version: WORK_VERSION, student: { name: "", section: "" }, lastEntryId: null, sites: {} };
 }
 
-const emptySite = (entryId: string): SiteWork => ({ entryId, reads: [], location: { phase: "evidence", log: [] }, locationExplanation: null });
+export const emptySite = (entryId: string): SiteWork => ({ entryId, reads: [], location: { phase: "evidence", log: [] }, locationExplanation: null, answers: {} });
 
 /** Add a read to a site, or replace the read with the same SHA-256 (keeping its place). */
 export function upsertRead(w: SavedWork, entryId: string, read: ReadWork): SavedWork {
@@ -194,6 +213,28 @@ export function setSiteLocation(w: SavedWork, entryId: string, location: Locatio
     ...w,
     sites: { ...w.sites, [entryId]: { ...site, location, locationExplanation: explanation === undefined ? site.locationExplanation : explanation } },
   };
+}
+
+/** Record the student's text for one guided question at a site (answers stay editable; "" clears). `updatedAt` is
+ *  the time of the edit (ISO 8601; the UI passes the current time, which keeps this module free of clocks). */
+export function setSiteAnswer(w: SavedWork, entryId: string, questionId: string, text: string, updatedAt: string): SavedWork {
+  const site = w.sites[entryId] ?? emptySite(entryId);
+  return { ...w, sites: { ...w.sites, [entryId]: { ...site, answers: { ...site.answers, [questionId]: { text, updatedAt } } } } };
+}
+
+/** A site's answers as question id → text. */
+export function answerTexts(site: SiteWork | undefined): Record<string, string> {
+  return Object.fromEntries(Object.entries(site?.answers ?? {}).map(([id, a]) => [id, a.text]));
+}
+
+/** Per question, the newer edit wins (by updatedAt); a tie keeps mine. */
+function mergeAnswers(stored: Record<string, AnswerWork>, mine: Record<string, AnswerWork>): Record<string, AnswerWork> {
+  const out = { ...stored };
+  for (const [id, a] of Object.entries(mine)) {
+    const o = out[id];
+    if (!o || Date.parse(a.updatedAt) >= Date.parse(o.updatedAt)) out[id] = a;
+  }
+  return out;
 }
 
 export function removeSiteWork(w: SavedWork, entryId: string): SavedWork {
@@ -295,6 +336,8 @@ export function mergeWork(stored: SavedWork, mine: SavedWork): SavedWork {
       reads,
       location: theirs ? o.location : m.location,
       locationExplanation: theirs ? o.locationExplanation : m.locationExplanation,
+      // Answers are free text edited at any time: keep both tabs' questions; per question, the newest edit.
+      answers: mergeAnswers(o.answers, m.answers),
     };
   }
   return { version: WORK_VERSION, student: mine.student, lastEntryId: mine.lastEntryId ?? stored.lastEntryId, sites };
@@ -303,8 +346,20 @@ export function mergeWork(stored: SavedWork, mine: SavedWork): SavedWork {
 // ---- Versioning ---------------------------------------------------------------------------------------------
 
 export type Migration = (old: unknown) => unknown;
-/** MIGRATIONS[v] turns a version-v payload into version v + 1. None yet (version 1 is the first). */
-export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Version 1 → 2: every site gains an empty `answers` record; nothing else changes. Damaged shapes pass through
+ *  untouched for the schema to reject. */
+export function migrateV1toV2(old: unknown): unknown {
+  if (!isRecord(old)) return old;
+  const sites = isRecord(old.sites)
+    ? Object.fromEntries(Object.entries(old.sites).map(([k, v]) => [k, isRecord(v) && !("answers" in v) ? { ...v, answers: {} } : v]))
+    : old.sites;
+  return { ...old, version: 2, sites };
+}
+
+/** MIGRATIONS[v] turns a version-v payload into version v + 1. */
+export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: migrateV1toV2 };
 
 export type MigrateResult = { ok: true; value: unknown; migrated: boolean } | { ok: false; reason: "corrupt" | "unsupported" };
 

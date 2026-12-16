@@ -184,11 +184,11 @@ export function MsaView({ entryId, chrom, input, notOpen, onResult }: MsaViewPro
   const notes = input.sequences.filter((s) => s.note);
 
   return (
-    <section data-testid="msa" data-status={current?.status ?? "running"} className="space-y-3 border-t pt-4" aria-labelledby="msa-title">
+    <section data-testid="msa" data-status={current?.status ?? "running"} className="space-y-3" aria-labelledby="msa-title">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 id="msa-title" className="font-display text-base font-semibold">
+        <h4 id="msa-title" className="font-display text-base font-semibold">
           Multiple alignment (all your reads)
-        </h3>
+        </h4>
         <p className="text-xs text-muted-foreground">Expected sequences and every read you analysed for this site, side by side.</p>
       </div>
       <p className="text-sm">
