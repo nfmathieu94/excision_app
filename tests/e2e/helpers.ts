@@ -1,7 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
-import { BASE_COLORS } from "../../src/core/chromatogram";
+import { TOKENS, type Mode, type ThemeId } from "../../src/core/theme";
 
-export const TRACE_RGB = Object.values(BASE_COLORS).map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+export const hexRgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** The four trace colours of a theme × mode (default: Lab Notebook light, what a fresh light-mode browser shows). */
+export const traceRgb = (theme: ThemeId = "notebook", mode: Mode = "light") => {
+  const t = TOKENS[theme][mode];
+  return [t.baseA, t.baseC, t.baseG, t.baseT].map(hexRgb);
+};
+export const TRACE_RGB = traceRgb();
 
 /** Pixels close to one of the four trace colours (ignores white, grey shading, grey quality bars, purple handles). */
 export function tracePixels(canvas: Locator, colours: number[][] = TRACE_RGB): Promise<number> {

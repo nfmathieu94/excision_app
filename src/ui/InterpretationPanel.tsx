@@ -81,7 +81,7 @@ export function InterpretationPanel(props: {
           aria-describedby="justification-count"
           placeholder="Which evidence did you use? e.g. what the alignment shows at the TSD, and whether the peaks there are clean."
         />
-        <p id="justification-count" className={`text-xs ${enough ? "text-muted-foreground" : "text-amber-700 dark:text-amber-400"}`} aria-live="polite">
+        <p id="justification-count" className={`text-xs ${enough ? "text-muted-foreground" : "text-warn"}`} aria-live="polite">
           {n} / {MIN_TEXT_CHARS} letters{enough ? " ✓" : ` — write at least ${MIN_TEXT_CHARS} (spaces don't count)`}
         </p>
       </div>

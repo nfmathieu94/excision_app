@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Trace } from "@/core/abif";
 import {
-  BASE_COLORS,
   type BaseRange,
   baseBoundary,
   baseRangeToX,
@@ -20,6 +19,8 @@ import {
   zoomView,
 } from "@/core/chromatogram";
 import { Button } from "@/components/ui/button";
+import { baseColours } from "./chromatogramColours";
+import { useTheme, useThemeTokens } from "./themeStore";
 
 interface ChromatogramProps {
   trace: Trace;
@@ -57,6 +58,9 @@ export function Chromatogram({ trace, trim, onTrimChange, highlight }: Chromatog
     [trace, view, width, scale],
   );
   const showLetters = lettersFit(g.labels.length, width);
+  // The canvas follows the theme on screen and redraws when it changes.
+  const tokens = useThemeTokens();
+  const { theme, mode } = useTheme();
 
   // Track the canvas's CSS width.
   useLayoutEffect(() => {
@@ -78,18 +82,19 @@ export function Chromatogram({ trace, trim, onTrimChange, highlight }: Chromatog
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#ffffff";
+    const bases = baseColours(tokens);
+    ctx.fillStyle = tokens.chromSurface;
     ctx.fillRect(0, 0, width, HEIGHT);
 
     if (highlight) {
       const [x0, x1] = baseRangeToX(trace, highlight, view, width);
-      ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
+      ctx.fillStyle = tokens.chromSite;
       ctx.fillRect(x0, 0, x1 - x0, HEIGHT);
     }
 
     ctx.lineWidth = 1.25;
     for (const p of g.paths) {
-      ctx.strokeStyle = BASE_COLORS[p.base];
+      ctx.strokeStyle = bases[p.base];
       ctx.beginPath();
       p.points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y + LETTER_H) : ctx.lineTo(x, y + LETTER_H)));
       ctx.stroke();
@@ -101,26 +106,26 @@ export function Chromatogram({ trace, trim, onTrimChange, highlight }: Chromatog
     const qualTop = LETTER_H + TRACE_H + 4;
     for (const l of g.labels) {
       if (showLetters) {
-        ctx.fillStyle = l.base in BASE_COLORS ? BASE_COLORS[l.base as keyof typeof BASE_COLORS] : "#6b7280";
+        ctx.fillStyle = l.base in bases ? bases[l.base as keyof typeof bases] : tokens.chromMuted;
         ctx.fillText(l.base, l.x, 3);
       }
       const h = l.qualFrac * QUAL_H;
-      ctx.fillStyle = "#9ca3af";
+      ctx.fillStyle = tokens.chromQual;
       ctx.fillRect(l.x - 3, qualTop + QUAL_H - h, 6, h);
     }
 
     // Trimmed-off regions and handles.
     const [sx, ex] = baseRangeToX(trace, trim, view, width);
-    ctx.fillStyle = "rgba(100, 116, 139, 0.35)";
+    ctx.fillStyle = tokens.chromTrim;
     if (sx > 0) ctx.fillRect(0, 0, Math.min(sx, width), HEIGHT);
     if (ex < width) ctx.fillRect(Math.max(ex, 0), 0, width - Math.max(ex, 0), HEIGHT);
     for (const x of [sx, ex]) {
       if (x < -HANDLE_HIT.mouse || x > width + HANDLE_HIT.mouse) continue;
-      ctx.fillStyle = "#7c3aed";
+      ctx.fillStyle = tokens.chromHandle;
       ctx.fillRect(x - 1.5, 0, 3, HEIGHT);
       ctx.fillRect(x - 6, HEIGHT / 2 - 12, 12, 24);
     }
-  }, [g, showLetters, trace, view, width, trim, highlight]);
+  }, [g, showLetters, trace, view, width, trim, highlight, tokens]);
 
   /** Trim edits freeze the current view so the default view doesn't jump to follow the handle. */
   const changeTrim = (next: BaseRange) => {
@@ -215,6 +220,7 @@ export function Chromatogram({ trace, trim, onTrimChange, highlight }: Chromatog
       <canvas
         ref={canvasRef}
         data-testid="chromatogram"
+        data-theme-drawn={`${theme}-${mode}`}
         role="img"
         aria-label={`Chromatogram of ${trace.sampleName}: ${n} bases, keeping ${trim.end - trim.start} (bases ${trim.start + 1} to ${trim.end})`}
         className="block w-full touch-pan-y rounded border"
@@ -250,8 +256,10 @@ export function Chromatogram({ trace, trim, onTrimChange, highlight }: Chromatog
           : `No bases kept: the whole read is trimmed off.`}{" "}
         Drag the purple handles (or use the arrow buttons) to change where the trim starts and ends; they snap between
         bases. Grey bars show how confident the sequencer is in each base. Taller = more confident. Peak colours:{" "}
-        <span style={{ color: BASE_COLORS.A }}>A</span> <span style={{ color: BASE_COLORS.C }}>C</span>{" "}
-        <span style={{ color: BASE_COLORS.G }}>G</span> <span style={{ color: BASE_COLORS.T }}>T</span>.
+        <span className="font-semibold text-base-a" data-testid="legend-A">A</span>{" "}
+        <span className="font-semibold text-base-c" data-testid="legend-C">C</span>{" "}
+        <span className="font-semibold text-base-g" data-testid="legend-G">G</span>{" "}
+        <span className="font-semibold text-base-t" data-testid="legend-T">T</span>.
       </p>
     </div>
   );

@@ -18,7 +18,7 @@ const letters = (s: string) => s.replace(/\s/g, "").length;
 function Reasons({ reasons }: { reasons: string[] }) {
   const g = groupReasons(reasons);
   return (
-    <ul className="list-disc space-y-1.5 pl-5 text-sm marker:text-amber-600">
+    <ul className="list-disc space-y-1.5 pl-5 text-sm marker:text-tsd-edge">
       {g.general.map((r, i) => (
         <li key={i}>{r}</li>
       ))}
@@ -168,7 +168,7 @@ export function RevealPanel(props: {
                   <dd className="flex items-center gap-2 font-mono text-sm">
                     {m.value}
                     {m.ok !== null && (
-                      <span className={m.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}>
+                      <span className={m.ok ? "text-ok" : "text-bad"}>
                         {m.ok ? "✓ ok" : "✗ below the limit"}
                       </span>
                     )}
@@ -191,7 +191,7 @@ export function RevealPanel(props: {
 
       {reconcile && (
         <form
-          className="space-y-3 rounded-xl border border-amber-500/50 p-4"
+          className="space-y-3 rounded-xl border border-tsd-edge/60 p-4"
           onSubmit={(e) => {
             e.preventDefault();
             if (finalCall && letters(text) >= MIN_TEXT_CHARS) props.onReconcile(text, finalCall);

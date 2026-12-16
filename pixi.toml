@@ -14,6 +14,7 @@ e2e = "pnpm e2e"
 build = "pnpm build"
 pytest = "pytest -q tests/python"
 prep-data = "python scripts/prep_data.py"
+gen-theme = "pnpm exec tsx scripts/gen-theme-css.ts"
 concordance = "pnpm exec tsx scripts/concordance.ts"
 fetch-biowasm = "bash scripts/fetch_biowasm.sh"
 check = { depends-on = ["lint", "typecheck", "test", "pytest"] }
