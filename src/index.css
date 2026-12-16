@@ -436,7 +436,7 @@
   }
 
   /* Report: the questions section. */
-  .rpt-q { @apply space-y-1 border-l-2 pl-3; break-inside: avoid; border-color: color-mix(in oklch, var(--primary) 60%, transparent); }
+  .rpt-q { @apply space-y-1 border-l-2 pl-3; border-color: color-mix(in oklch, var(--primary) 60%, transparent); }
   .rpt-q[data-answered="false"] { border-color: color-mix(in oklch, var(--destructive) 45%, transparent); }
   .rpt-q-text { @apply text-sm font-medium whitespace-pre-line; }
   .rpt-q-missing { @apply text-sm italic text-muted-foreground; }
@@ -460,7 +460,10 @@
   .rpt-read:first-of-type { break-before: auto; }
   .rpt-answer, .rpt-figure, .rpt-field, .rpt-example, .rpt-others { break-inside: avoid; }
   .rpt-h2, .rpt-h3, .rpt-h4 { break-after: avoid; }
-  .rpt-q .rpt-quote { white-space: pre-wrap; }
+  /* Long answers may run across pages; keep each question with the start of its answer. */
+  .rpt-q { break-inside: auto; }
+  .rpt-q-text { break-after: avoid; }
+  .rpt-q .rpt-quote { white-space: pre-wrap; orphans: 3; widows: 3; }
   .rpt-pre { overflow: visible; white-space: pre; font-size: 7.4pt; border-color: #ccc; background: #fff; }
   .rpt-chrom { max-width: 100%; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

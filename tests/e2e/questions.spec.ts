@@ -152,6 +152,21 @@ test("agreeing answers: matching branches; answers autosave across a reload; the
   await page.getByTestId("tool-card-abif").getByText(/Look it up/).click();
   await field(page, "A-what.abif").fill(ANSWER);
   await expect(page.getByTestId("tool-card-abif").getByTestId("question-progress")).toHaveText("1 of 3 answered");
+  // Screen-reader announcements change only when the answered state (or a block's count) flips, not per keystroke.
+  const status = page.getByTestId("question-B3-quality").getByTestId("question-status");
+  const blockStatus = page.getByTestId("questions-step3").getByTestId("question-progress-status");
+  await expect(status).toHaveAttribute("aria-live", "polite");
+  await expect(status).toHaveAttribute("role", "status");
+  const before = await status.textContent();
+  const blockBefore = await blockStatus.textContent();
+  await field(page, "B3-quality").fill("I compared");
+  await expect(status).toHaveText(before!);
+  await expect(blockStatus).toHaveText(blockBefore!);
+  await field(page, "B3-quality").fill(ANSWER);
+  await expect(status).toHaveText("This answer now counts as answered.");
+  await expect(blockStatus).toHaveText("Read the chromatogram: 1 of 2 answered");
+  await field(page, "B3-quality").fill(`${ANSWER} More.`);
+  await expect(status).toHaveText("This answer now counts as answered.");
   await field(page, "B3-quality").fill(ANSWER);
   await field(page, "B3-trim").fill("Kept it."); // too short to count
   await expect(page.getByTestId("question-B3-trim")).toContainText(`of 20 letters`);
@@ -208,4 +223,43 @@ test("agreeing answers: matching branches; answers autosave across a reload; the
   expect(await noPageScroll(page)).toBe(true);
   await page.getByRole("button", { name: "Back to the workflow" }).click();
   expect(await noPageScroll(page)).toBe(true);
+});
+
+test("step 6 reflection follows the read on screen: a second, unrevealed read hides it", async ({ page }) => {
+  test.slow();
+  await page.goto("/");
+  await openDemo(page, SITE.demo);
+  await expect(page.getByTestId("alignment")).toBeVisible();
+  await submitCall(page, "precise_excision");
+  await expect(page.getByTestId("question-C-compare")).toBeVisible();
+  await page.getByRole("button", { name: "Finish this site" }).click();
+  // Another read of the same site (the fixture file), not yet interpreted: no reflection block on screen for it.
+  await page.getByLabel("Open your sequencing file (.ab1)").setInputFiles("tests/fixtures/abif/B_206_F_B07_061.ab1");
+  await expect(page.getByRole("button", { name: "Submit my interpretation" })).toBeVisible();
+  await expect(page.getByTestId("questions-step6")).toHaveCount(0);
+});
+
+test("two tabs: an answer typed in one tab appears in the other, and neither overwrites the other's newer answer", async ({ context }) => {
+  test.slow();
+  const tabA = await context.newPage();
+  const tabB = await context.newPage();
+  for (const p of [tabA, tabB]) {
+    await p.goto("/");
+    await openDemo(p, SITE.demo);
+    await expect(p.getByTestId("alignment")).toBeVisible();
+  }
+  await field(tabA, "B3-quality").fill(ANSWER);
+  // Tab B's storage listener brings in tab A's answer.
+  await expect(field(tabB, "B3-quality")).toHaveValue(ANSWER);
+  // Tab B edits another question, and later the same one: tab A follows both.
+  await field(tabB, "B3-trim").fill("I kept the app's trim; the ends were noisy.");
+  await expect(field(tabA, "B3-trim")).toHaveValue("I kept the app's trim; the ends were noisy.");
+  await field(tabB, "B3-quality").fill(`${ANSWER} Edited in tab B.`);
+  await expect(field(tabA, "B3-quality")).toHaveValue(`${ANSWER} Edited in tab B.`);
+  // Tab A then saves something else: it must not bring back its older B3-quality text.
+  await field(tabA, "B4-junction").fill("The TSD appears once, with clean flanks either side.");
+  await expect(field(tabB, "B4-junction")).toHaveValue("The TSD appears once, with clean flanks either side.");
+  await expect(field(tabB, "B3-quality")).toHaveValue(`${ANSWER} Edited in tab B.`);
+  await tabA.reload();
+  await expect(field(tabA, "B3-quality")).toHaveValue(`${ANSWER} Edited in tab B.`);
 });

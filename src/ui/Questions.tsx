@@ -50,6 +50,10 @@ export function QuestionField({ q, value, onChange, disabled }: { q: Question; v
         aria-describedby={`${id}-count`}
         className="q-input"
       />
+      {/* Announced only when the answered state flips (its text depends on nothing else), never per keystroke. */}
+      <span role="status" aria-live="polite" className="sr-only" data-testid="question-status">
+        {done ? "This answer now counts as answered." : `Not counted as answered yet: write at least ${MIN_TEXT_CHARS} letters.`}
+      </span>
       <p id={`${id}-count`} className="q-count" data-done={done ? "true" : undefined}>
         {done ? `Answered · ${n} letters` : n === 0 ? (q.kind === "optional" ? "Optional — skip it if you like." : `Not answered yet · write at least ${MIN_TEXT_CHARS} letters`) : `${n} of ${MIN_TEXT_CHARS} letters`}
       </p>
@@ -57,12 +61,18 @@ export function QuestionField({ q, value, onChange, disabled }: { q: Question; v
   );
 }
 
-function Progress({ questions, answers }: { questions: readonly Question[]; answers: Answers }) {
+function Progress({ questions, answers, label }: { questions: readonly Question[]; answers: Answers; label: string }) {
   const p = progress(questions, answers);
   return (
-    <span className="q-progress" data-testid="question-progress" data-complete={p.answered === p.total ? "true" : undefined}>
-      {p.answered} of {p.total} answered
-    </span>
+    <>
+      <span className="q-progress" data-testid="question-progress" data-complete={p.answered === p.total ? "true" : undefined} aria-hidden>
+        {p.answered} of {p.total} answered
+      </span>
+      {/* Changes only when the count changes, so it is announced then and not per keystroke. */}
+      <span role="status" aria-live="polite" className="sr-only" data-testid="question-progress-status">
+        {label}: {p.answered} of {p.total} answered
+      </span>
+    </>
   );
 }
 
@@ -100,7 +110,7 @@ export function QuestionBlock({
             {title}
           </h3>
         </div>
-        <Progress questions={questions} answers={answerProps.answers} />
+        <Progress questions={questions} answers={answerProps.answers} label={title} />
       </header>
       {intro && <div className="text-sm text-muted-foreground">{intro}</div>}
       {children}
@@ -120,7 +130,7 @@ export function ToolCard({ tool, questions, ...answerProps }: AnswerProps & { to
       <details className="tool-qs">
         <summary>
           <span>Look it up: {questions.length} questions about this tool</span>
-          <Progress questions={questions} answers={answerProps.answers} />
+          <Progress questions={questions} answers={answerProps.answers} label={`Questions about ${tool.name}`} />
         </summary>
         {answerProps.disabled && <DisabledNote />}
         <QuestionList questions={questions} {...answerProps} />

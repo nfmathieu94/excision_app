@@ -9,7 +9,7 @@ call, reflection and hypothesis questions after each reveal, experiment design, 
 answers saved per site and printed in the report.
 
 ## What was built
-- `src/content/questions.json` (bundled, versioned with the code): 7 parts, 5 tools, 48 questions (A-what/why/alt
+- `src/content/questions.json` (bundled, versioned with the code): 7 parts, 5 tools, 49 questions (A-what/why/alt
   × 5 tools as `A-what.abif` etc.). Fields: `id, part, placement, kind (required|optional), showWhen, toolId?, text`.
   `showWhen`: `always` | `afterFootprintReveal` (+ `finalCall[]`) | `afterLocationReveal` (+ `finalCategory[]`,
   `finalCall[]`).
@@ -17,8 +17,9 @@ answers saved per site and printed in the report.
   or submitted answer if it agreed; footprint calls pooled over the site's reads); `visibleQuestions`, `isAnswered`
   (≥ MIN_TEXT_CHARS = 20 non-space letters), `progress`, `unansweredRequired`, `lookupGeneIds`, `geneLookupLinks`
   (RGAP `ORF_infopage.cgi?orf=`; ids must match `/^LOC_Os\d{2}g\d{5}$/`).
-- Persistence: work version 2, `SiteWork.answers` (id → text). `MIGRATIONS[1]` adds `answers: {}` to every site;
-  same storage key (`…:work:v1`), so v1 work is upgraded in place. Two-tab merge keeps both tabs' answers.
+- Persistence: work version 2, `SiteWork.answers` (id → `{ text, updatedAt }`, ISO time of the last edit). `MIGRATIONS[1]` adds `answers: {}` to every site;
+  same storage key (`…:work:v1`), so v1 work is upgraded in place. Two-tab merge keeps, per question, the newest edit (tie: this tab's); the storage listener
+  merges the other tab's newer answers in.
 - Report: optional `questions` in ReportV1 (parts → items: id, text, tool, kind, answer, answered). `answered` is
   re-derived on parse. Old reports without it still parse. ReportView §4 "Guided questions": "Not answered" flags,
   "Skipped (optional)", count of unanswered required questions.
@@ -33,21 +34,29 @@ answers saved per site and printed in the report.
 ```bash
 pixi run check                       # lint, typecheck, vitest (567), pytest (43)
 pixi run build
-PW_PORT=4184 pixi run e2e            # 45 tests incl. tests/e2e/questions.spec.ts
+PW_PORT=4184 pixi run e2e            # 47 tests incl. tests/e2e/questions.spec.ts
 QUESTIONS_SHOTS_DIR=<dir> PW_PORT=4184 pixi run pnpm exec playwright test --project=chromium tests/e2e/questions.spec.ts
 ```
 
 ## Decisions / logic
 - Outcome branches appear only after the reveal and only once the student's final answer is known (a disagreement
   must be reconciled first); C-compare/C-mechanism and D-gene/D-hypothesis/E appear at the reveal itself.
-- C block shows once any read of the site is revealed (answers are per site, not per read).
+- C block: shown when the read on screen is revealed; with no read open (after a reload, traces are not kept) the
+  site's revealed reads count, so saved answers stay reachable. Branches use the site's final calls.
+- Accessibility: each question has a hidden polite status that changes only when it flips between answered and
+  not answered; each block has one that changes only with its count (no per-keystroke announcements).
 - Report lists only the questions the student was shown (hidden branches omitted); optional unanswered = "Skipped".
 - JSON is imported with `with { type: "json" }` (needed by Playwright's Node ESM loader for specs that import core).
 - Question ids are shown in small mono next to each question so "from D-hypothesis" in E-experiment is followable.
 
+## Review round (2026-12-15 16:40)
+- Added `D-fp-impact` (instructor-approved) for insertion/deletion/complex final calls; draft notes that the
+  non-coding-exon category never occurs in MSU7 data (no follow-up, by design).
+- Content test: optional derived from the draft's bold label; explicit expected `showWhen` table.
+- `QUESTION_ID` moved to `src/core/questionId.ts`; schema comment on whole-payload invalidation.
+- Print: long answers may break across pages; ReportView uses MIN_TEXT_CHARS.
+
 ## Open questions
-- "Inside an exon of a non-coding gene" (`exon`) has no D follow-up in the draft; none is shown.
-- Footprint calls (insertion/deletion/complex) have no D impact question in the draft; none is shown.
 - F and Optional are shown in step 7 even before it unlocks (they leak nothing); move later if preferred.
 
 ## Next steps

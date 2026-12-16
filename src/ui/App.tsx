@@ -1078,8 +1078,9 @@ export function App() {
               )}
             </div>
           )}
-          {/* Gated on the read on screen: its call must have been revealed here, in step 6. */}
-          {revealed && (
+          {/* Gated on the read on screen (its call revealed here, in step 6). With no read open (e.g. after a reload,
+              when traces are not kept) the site's own revealed reads count, so saved answers stay reachable. */}
+          {(file ? revealed : qState.footprintRevealed) && (
             <QuestionBlock
               testId="questions-step6"
               eyebrow="Footprint reflection"

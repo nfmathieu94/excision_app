@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, Download, Printer } from "lucide-react";
 import type { CallType } from "@/core/classify";
+import { MIN_TEXT_CHARS } from "@/core/interpretation";
 import { categoryPhrase } from "@/core/locationAnswer";
 import type { LocationCategory } from "@/core/location";
 import { CALL_INFO, describeSiteSource } from "@/core/presentation";
@@ -287,7 +288,7 @@ function QuestionsSection({ q }: { q: ReportQuestions }) {
                       ) : (
                         <p className="rpt-q-missing">
                           <span className="rpt-flag">Not answered</span>
-                          {i.answer ? " (too short to count: at least 20 letters)" : ""}
+                          {i.answer ? ` (too short to count: at least ${MIN_TEXT_CHARS} letters)` : ""}
                         </p>
                       ))}
                   </div>
